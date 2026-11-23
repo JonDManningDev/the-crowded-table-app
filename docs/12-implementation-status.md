@@ -1,10 +1,60 @@
 # Account and navigation implementation audit — 2026-10-16
 
+## Fact-loader boundary lint - 2026-11-23
+
+Root ESLint checks calls inside `@factLoader` functions in feature policy modules. It reports calls to other tagged fact loaders and `@policyRequirement` functions. Service functions retain control over how many loaders run and when they run. The rule tests passed for shared query builders, same-file and aliased calls, and a service that calls two loaders with a requirement between them. Root lint and server type checks passed. This change affects lint and source annotations.
+
+## Focused local community tests - 2026-11-23
+
+Run `npm run test:community:local -w server` from the root to exercise the real lifecycle commands against local Supabase. The full local API suite calls the same command. The focused Fastify test app and its grant commit barrier log exception stacks with request IDs for server-error responses. The archived-withdrawal case now returns its established `missing` code when the account update affects no rows, and the test verifies that the transaction preserves the pending request.
+
+The focused command, full local integration suite, all 77 HTTP tests, lint, and server type checks passed. Injected test requests confirmed that a server exception produces a correlated stack trace and an expected `404` produces no diagnostic. No migration or deployment was performed.
+
+## Self-reactivation fact loading - 2026-11-23
+
+Self-reactivation reads the auto-approval setting in the same statement that locks and reads the account. The service checks inactive standing and calls the separate pending-request loader only for a restricted account. The request ID lets the service return an existing review or create a new one. Withdrawal can delete the request while reactivation waits for the account lock, so the request lookup takes a fresh snapshot after the wait. The community root lock still precedes fact loading.
+
+Local Auth and HTTP measurements on the same fixtures and runtime counted 10 → 9 total database submissions for unrestricted reactivation, including transaction setup and commit. Restricted reactivation used 11 submissions when creating a request and 6 when returning the existing request in both versions. The community suite observed withdrawal and reactivation overlap and confirmed that reactivation created a replacement request after withdrawal committed. The community, self-service, and transaction-retry suites, all 77 HTTP tests, lint, and build passed. Verification measured statement counts on the local stack. No migration or deployment was performed.
+
+After moving the pending-request lookup to its own loader, server type checks, targeted lint, and the local community and transaction-retry suites passed, including the withdrawal race and statement-count assertions.
+
+Join and self-reactivation now choose the initial standing directly in their service functions. The local community and transaction-retry suites, server type checks, and targeted lint passed for this source-only change.
+
+The reactivation loader returns account facts under `account` and auto-approval under `community`. The local community and transaction-retry suites, server type checks, and targeted lint passed after the return-shape change.
+
+## Staff grant transaction and concurrency test - 2026-11-23
+
+`grantCommunityStaffAssignment` owns the full transaction. The grant and Auth-ban lock-order tests issue grant through its HTTP command. In the grant-first order, the test holds the PostgreSQL connection before commit and captures the operation ID for the audit assertion. Grant, resume, revoke, reappoint, and permission changes each update the target account revision directly before returning the saved result.
+
+All 77 HTTP tests, the full local integration and retry suites, the focused policy scenarios on the local stack, lint, and build passed. The community suite observed both lock waits and verified one committed grant audit event and a changed target account revision. Two standalone runs from the repository root returned 503 during reactivation before reaching the grant test. The community suite passed on a clean rerun from the server workspace. No migration or deployment was performed.
+
+## Community authorization fact loading and requirements - 2026-11-23
+
+Community fact loaders query and return their own facts. Lifecycle services apply requirements between reads when an earlier decision controls whether a later statement runs. Staff grant checks caller authority before locking the target community account and checks the target's standing and assignment before locking its Auth identity. Reactivation checks the locked account's standing before reading a pending request or the auto-approval setting. The community root lock and existing SQL statement order are preserved.
+
+All 77 HTTP tests, the full local integration and retry suites, the focused policy scenarios on the local stack, lint and build passed. The new staff-grant regression verifies that a forbidden caller reaches neither target lock and that a stale target reaches the account lock without reaching protected Auth. No migration or deployment was performed.
+
+## Community lifecycle audit placement - 2026-11-23
+
+Lifecycle operations append their audit events directly within the mutation transaction. `setStaffStatus` updates only the assignment status. Deactivation, suspension, removal, and restriction clearance build their standing-change payloads at the audit call. The archive-status helper reports whether it applied a change. Linked discipline events retain their category and reason rules, and repeated commands retain their existing no-op behavior.
+
+All 77 HTTP tests, the full local integration and retry suites, lint and build passed for the audit-placement change. The community suite also verified one staff-only event each for pause and resume, with exact before/after status and no reason. The community and audit-history suites, server type checks, and lint passed after inlining the payloads. No migration or deployment was performed.
+
+## Community lifecycle authorization fact loaders - locally verified 2026-11-23
+
+The [fact loading and requirements follow-up](#community-authorization-fact-loading-and-requirements---2026-11-23) supersedes the placement of staged checks described here.
+
+Each lifecycle operation calls one policy fact loader. Deactivation reads the locked account and its staff assignment in one statement. Managed-account commands check the caller before loading the locked target account and assignment together. Approval includes the exact join request in its target read. Staff grant checks the target's account and assignment before locking protected Auth eligibility. Reactivation locks the account before reading a pending return request so it sees a withdrawal that commits during the wait. The community root lock still precedes the facts read where the command requires it.
+
+Server type checks, all 77 HTTP tests, the full local Auth/HTTP/runtime and retry suites, the focused policy scenarios on the local stack, lint and build passed. The community suite observed reactivation waiting for withdrawal and verified that it created a replacement request after withdrawal committed. Verification used the local stack. No migration or deployment was performed.
+
 ## Owner standing and request withdrawal - 2026-11-20
 
 The API denies owner deactivation and creates no join or reactivation request for an owner. The existing deferred standing foreign key rejects all three non-approved standings for the owner under the real runtime role. Withdrawal locks the caller account and requires pending or inactive standing, eliminating its staff-assignment lookup. Ownership transfer remains deferred.
 
 All 77 HTTP tests, the local community suite and all 18 transaction-retry checks passed, along with lint and build. No migration or deployment was performed.
+
+The deactivation command now runs its lifecycle work directly inside `deactivateOwnCommunityAccount`. The race tests exercise the HTTP command and pause at the PostgreSQL connection before commit. The self-service, community, and focused hosted scenarios passed on the local stack, including both sharing/deactivation lock orders. Server type checks, all 77 HTTP tests, and lint passed.
 
 Withdrawal facts follow-up, 2026-11-20. A single statement now reads community status and the exact owned request, and locks and reads the matching account standing. This removes the separate account-facts submission. The retry suite verifies one facts statement and the account-only row lock. The community suite verifies both approval and withdrawal orderings and the existing archive races. All 77 HTTP tests, the local community suite, all 18 transaction-retry checks, lint and build passed. Deployment was outside this change.
 
@@ -16,15 +66,29 @@ Local verification covered successful withdrawal during an uncommitted archive, 
 
 ## Community entry request operation names - 2026-11-20
 
-The server operations are now `readOwnCommunityEntryRequest` and `withdrawCommunityEntryRequest`. The own-request GET and the withdrawal command retain their HTTP contracts. Join and self-reactivation create pending requests through `createCommunityEntryRequestRecord`. Approval and withdrawal share the internal `deleteCommunityEntryRequestRecord` helper and use `deletedRequest` for its returned row. The helper throws `409 stale_state` directly when the exact request is missing. Server TypeScript checks, all 77 HTTP tests, the local community integration suite and lint passed. Deployment was outside this change.
+The server operations are now `readOwnCommunityEntryRequest` and `withdrawCommunityEntryRequest`. The own-request GET and the withdrawal command retain their HTTP contracts. Join and self-reactivation insert pending requests through `createCommunityEntryRequest` and append the matching audit event explicitly in each branch within the same transaction. Account lifecycle cleanup uses `clearCommunityEntryRequests` for the affected community account. Approval and withdrawal share `deleteCommunityEntryRequest` and use `deletedRequest` for its returned row. The helper throws `409 stale_state` directly when the exact request is missing. Server TypeScript checks, all 77 HTTP tests, the local community and transaction-retry suites, and lint passed. Deployment was outside this change.
 
 ## Specialized community lifecycle commands ? locally verified 2026-11-20
 
 The commands route now dispatches all 14 request variants to 15 named service operations, with separate archive and restore operations. The HTTP path, schema, response and reviewed baseline are preserved. Each operation performs its own authority, target and state checks under the existing retryable tenant-scoped transaction. Join and self-reactivation no longer read staff authority, and approval and withdrawal consume the exact request. Target Auth locking remains limited to staff grant.
 
+Approval now calls `loadApproveJoinCommunityFacts` after checking caller authority. All 77 HTTP tests, local retry tests, server type checks, and targeted lint passed. The community suite completed both approval and withdrawal lock orders and later failed an archive/withdrawal assertion because the error response contained a descriptive message where the test expected `missing`.
+
+Join approval now relies on the approved-standing invariant for community owners. It loads the locked applicant account and verifies the submitted revision, pending standing, and eligibility before consuming the exact request. The owner-standing and stale-revision assertions and both approval/withdrawal lock orders passed. All 77 HTTP tests, 21 local retry tests, type checks, and targeted lint passed. That community run failed the later archive/withdrawal error-code assertion, resolved in the [focused test command follow-up](#focused-local-community-tests---2026-11-23). No migration or deployment was performed.
+
+Join approval now validates the loaded request and applicant once with `requireEligibleJoinRequest`. The delete matches the request kind in SQL and aborts if the exact join request cannot be consumed. Both approval/withdrawal lock orders, all 77 HTTP tests, 21 retry tests, type checks, and targeted lint passed. That community run again failed the later archive/withdrawal error-code assertion.
+
+The approval loader groups the request's ID, applicant ID, and kind under `request`, alongside the locked `account`. The 21 local retry tests, server type checks, and targeted lint passed after the return-shape change.
+
 All 77 HTTP tests and the full local server integration run passed, including focused policy races and the 24 actor-context and retry checks. Coverage includes the 15 dispatch outcomes, direct missing- and wrong-scope denials, staff assignment transitions, request ownership and kind, stale revisions, rollback and audit attribution. TypeScript checks, lint, build and the client access-boundary audit passed. The benchmark fixture uses the existing HTTP join route across historical variants. The benchmark itself was not rerun. No migration or hosted deployment was made.
 
-Transaction setup follow-up, 2026-11-20. The 15 lifecycle service methods delegate to standalone functions that call `withEligibleActorTransaction` directly with initial tenant scope. The caller-held race tests use the same transaction-level workflows through explicit `InTransaction` exports. All 77 HTTP tests, the local community, configuration, self-service, focused policy and transaction-retry suites, lint and build passed. Deployment was outside this change.
+Community command return statements now construct the result directly using the outcome, tenant ID, and request ID where applicable. Server type checks, all 77 HTTP tests, the local community integration suite, and lint for the edited service passed. Deployment was outside this change.
+
+The community lifecycle and staff commands now call the existing policy fact loaders and requirements directly. Each command shows its community lock, caller authorization, and target account and assignment checks where they apply. The order of database statements and checks is preserved. Server type checks, lint, all 77 HTTP tests, the full local server integration suite, and the focused hosted scenarios on the local stack passed. Deployment was outside this change.
+
+The join command now loads the caller's existing standing and the community's auto-approval setting in one statement after checking the community root lock. The query selects the required `tenant_settings` row directly and uses a scalar subquery to read and lock the caller's account row when present. The local authenticated request tests measured total database submissions falling from 13 to 12 for pending joins and from 12 to 11 for automatic approval. A repeated join uses five submissions in both versions. The local community suite confirmed that a join waiting for the community lock uses the auto-approval setting committed by the previous lock holder. All 77 HTTP tests, the local community and transaction-retry suites, server type checks, and lint passed. Hosted latency was not measured and no deployment was performed.
+
+Transaction setup follow-up, 2026-11-20. The 15 lifecycle service methods delegate to standalone functions that call `withEligibleActorTransaction` directly with initial tenant scope. The caller-held race tests used the same transaction-level workflows through explicit `InTransaction` exports. All 77 HTTP tests, the local community, configuration, self-service, focused policy and transaction-retry suites, lint and build passed. Deployment was outside this change. See the [staff-grant follow-up](#staff-grant-transaction-and-concurrency-test---2026-11-23) for the move to testing through HTTP.
 
 Withdrawal race verification, 2026-11-20. The local community suite races an HTTP approval against an HTTP withdrawal and verifies the wait in PostgreSQL. It then submits a separate reactivation and checks that approval of the old request ID leaves the replacement pending, even with the current account revision. Reactivation now runs directly inside its own eligible-actor transaction. The community integration suite passed three consecutive runs. All 77 HTTP tests, server TypeScript checks and lint passed.
 
@@ -606,6 +670,8 @@ The requested handoff investigation inventories 25 existing-tenant community ope
 **Staff-assignment presence simplification - locally complete 2026-11-12.**
 
 At the user's request, `loadCommunityStaffFacts` no longer selects the redundant assignment user ID and uses `row.role === null` to detect a missing/RLS-hidden assignment. The non-null storage constraint makes the check equivalent, including assignments with all permission flags false. Existing HTTP result fixtures and the source comment were updated. Server type checks, lint, all 76 HTTP tests and the real local configuration, records and history suites pass, including relevant authorization, bypass and concurrency coverage. Diff review confirms unchanged joins, tenant locking, fact shape and permissions. No migration or deployment is involved. The earlier performance measurements remain evidence for their pinned source; this equivalent projection simplification was not re-benchmarked.
+
+Configuration and participant-permission writes now call `loadCommunityManagementFacts` directly after taking the community lock. Each operation applies its own authorization requirement to those facts. Server type checks, lint, all 77 HTTP tests, and the local configuration and records suites passed. The policy module checks the loader's return type against the explicit `CommunityManagementFacts` contract with `community`, `account`, and `assignment` fields. The local configuration and records suites, server type checks, and lint passed after the field rename. Deployment was outside this change.
 
 **Combined actor-context optimization (A+B) - locally complete 2026-11-11.**
 

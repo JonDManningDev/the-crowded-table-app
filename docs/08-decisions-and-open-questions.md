@@ -1,10 +1,22 @@
 # Decisions and open questions
 
+## One authorization fact loader per service method - accepted 2026-11-23
+
+A service method calls one policy fact loader when it can gather all authorization facts before applying requirements. Fact loaders gather facts and can share query builders. Calls to other loaders and requirements belong in the service. When a requirement must pass before a later read or lock, the service sequences those steps in the same transaction. Keep community root lock acquisition separate from post-lock fact reads. For community lifecycle commands, preserve caller authorization before locking target accounts, and preserve the protected target Auth lock and its prerequisites for staff grant. Reads that already evaluate authorization and the result in one statement continue to use that statement.
+
+The consolidation applies to the community lifecycle command loaders in `server/src/features/communities/policies.ts` and their callers in `server/src/features/communities/service.ts`. Revisit statement ordering if a command changes which locks it takes or which writers can change its facts concurrently. See the [policy implementation plan](23-api-policy-implementation-plan.md) for ownership.
+
+Self-reactivation loads the account and auto-approval setting together after the community root lock. The service checks inactive standing, then calls a separate pending-request loader for a restricted account. The read lets the service reuse the current request ID or create a request when none exists. It needs a fresh statement after the account lock because withdrawal can delete the request independently of the root lock.
+
+Join approval loads the caller's staff assignment and checks `can_approve_users` before `loadApproveJoinCommunityFacts` reads the join request and locks the applicant's account. The account lock coordinates approval with withdrawal. The two loader calls make that ordering explicit in the service.
+
+`requireEligibleJoinRequest` checks the loaded request and the locked applicant together. The approval delete matches the exact request ID, applicant, community, and join kind, so that the write enforces the same request identity and kind it consumes.
+
 ## Owner standing and community entry requests - confirmed 2026-11-20
 
 A community owner must always have an approved account in that community. Deactivation becomes available only after ownership has been transferred. The transfer feature remains deferred under D-024. Owners never apply to join or reactivate their own community.
 
-The existing active-owner check and composite standing foreign key enforce owner standing in storage. Withdrawal locks the caller account and checks for pending or inactive standing before consuming the exact request. This lets withdrawal rely on the owner-standing invariant without looking up staff permissions. The explicit owner check remains on deactivation.
+The existing active-owner check and composite standing foreign key enforce owner standing in storage. Withdrawal locks the caller account and checks for pending or inactive standing before consuming the exact request. Join approval relies on the same invariant when it requires the applicant to have pending standing at the submitted revision. The explicit owner check remains on deactivation.
 
 ## Community entry-request withdrawal lock - accepted 2026-11-20
 
