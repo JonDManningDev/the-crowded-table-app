@@ -45,7 +45,7 @@ export function buildApi({ db, verify, cursors, cleanup }: BuildApiOptions) {
         deactivateOwnCommunityAccount: communityService.deactivateOwnCommunityAccount,
         reactivateOwnCommunityAccount: communityService.reactivateOwnCommunityAccount,
         withdrawCommunityEntryRequest: communityService.withdrawCommunityEntryRequest,
-        approveCommunityJoinRequest: communityService.approveCommunityJoinRequest,
+        approveJoinCommunityRequest: communityService.approveJoinCommunityRequest,
         suspendCommunityAccount: communityService.suspendCommunityAccount,
         removeUserFromCommunity: communityService.removeUserFromCommunity,
         clearCommunityAccountRestriction: communityService.clearCommunityAccountRestriction,

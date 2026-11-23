@@ -150,7 +150,7 @@ export type ProtectedCommunityOperations = Pick<CommunityService,
   | "deactivateOwnCommunityAccount"
   | "reactivateOwnCommunityAccount"
   | "withdrawCommunityEntryRequest"
-  | "approveCommunityJoinRequest"
+  | "approveJoinCommunityRequest"
   | "suspendCommunityAccount"
   | "removeUserFromCommunity"
   | "clearCommunityAccountRestriction"

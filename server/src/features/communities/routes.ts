@@ -45,7 +45,7 @@ export const communityRoutes: FastifyPluginAsyncTypebox<{ service: ProtectedComm
       case 'withdraw':
         return service.withdrawCommunityEntryRequest(context, tenantId, command.requestId)
       case 'approve':
-        return service.approveCommunityJoinRequest(context, tenantId, command.requestId, command.revision)
+        return service.approveJoinCommunityRequest(context, tenantId, command.requestId, command.revision)
       case 'suspend':
         return service.suspendCommunityAccount(context, tenantId, { target: command.target, revision: command.revision, reason: command.reason })
       case 'remove':

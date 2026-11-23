@@ -1,16 +1,15 @@
 import { randomUUID } from 'node:crypto'
-import { loadCreateCommunityFacts, requireCanCreateCommunity, lockCommunityLifecycleRoot,
-  loadLifecycleAccountFacts, loadStaffAssignmentFacts, loadCommunityRequestFacts, loadCommunityWithdrawalFacts,
-  requireActiveCommunity, requireActiveStaffPermission, requireCommunityLifecycleRoot, requireCommunityOwner,
-  requireOwnActivationRequest, requireCommunityJoinRequest, requireNonOwnerCommunityAccount, requireWithdrawableCommunityAccount,
-  requireCanApproveCommunityRequest, requireInactiveCommunityAccount, loadPendingCommunityReturn,
-  loadCommunityAutoApproval, decideCommunityEntryStanding, requireCanDisciplineStaffAccount,
-  requireSuspendableCommunityAccount, requireRestrictedCommunityAccount, requireNewStaffAssignment,
-  requireEligibleStaffGrantTarget, lockStaffGrantAuthEligibility, requireResumableStaffAssignment,
+import { loadCreateCommunityFacts, requireCanCreateCommunity, loadJoinCommunityFacts,
+  loadReactivateCommunityAccountFacts, checkForExistingRequest, loadApproveJoinCommunityFacts, loadCommunityWithdrawalFacts,
+  loadCommunityLifecycleTargetFacts, loadCommunityStaffFacts, lockStaffGrantAuthEligibility,
+  requireActiveCommunity, requireCommunityLifecycleRoot, requireCommunityOwner, requireActiveStaffPermission,
+  requireOwnActivationRequest, requireNotCommunityOwner, requireWithdrawableCommunityAccount,
+  requireEligibleJoinRequest, requireInactiveCommunityAccount, requireCanDisciplineStaffAccount,
+  requireSuspendableCommunityAccount, requireRestrictedCommunityAccount,
+  requireNewStaffAssignment, requireEligibleStaffGrantTarget, requireResumableStaffAssignment,
   requireActiveOrPausedStaffAssignment, requireReappointableStaffAssignment, requireEditableStaffPermissions,
-  loadConfigurationFacts, requireCanEditConfiguration,
-  loadAccountRecordFacts, requireCanManageParticipantPermissions,
-  selectHistoryViewerFacts, type Account, type Staff, type Pending } from './policies.ts'
+  loadCommunityManagementFacts, requireCanEditConfiguration, requireCanManageParticipantPermissions,
+  selectHistoryViewerFacts, type Account, type Staff, type PendingEntryRequest } from './policies.ts'
 import { sql } from 'kysely'
 import { jsonArrayFrom } from 'kysely/helpers/postgres'
 import { type AppDatabase, withEligibleActorTransaction, withTransactionRetry, type AuthenticatedContext } from '../../database.ts'
@@ -99,8 +98,8 @@ export function createCommunityService({ db, cursors }: CommunityDependencies) {
     withdrawCommunityEntryRequest(requestContext: AuthenticatedContext, tenant: string, requestId: string) {
       return withdrawCommunityEntryRequest(db, requestContext, tenant, requestId)
     },
-    approveCommunityJoinRequest(requestContext: AuthenticatedContext, tenant: string, requestId: string, revision: string) {
-      return approveCommunityJoinRequest(db, requestContext, tenant, requestId, revision)
+    approveJoinCommunityRequest(requestContext: AuthenticatedContext, tenant: string, requestId: string, revision: string) {
+      return approveJoinCommunityRequest(db, requestContext, tenant, requestId, revision)
     },
     suspendCommunityAccount(requestContext: AuthenticatedContext, tenant: string, input: CommunityDisciplineInput) {
       return suspendCommunityAccount(db, requestContext, tenant, input)
@@ -277,6 +276,7 @@ async function setStandingAndRestriction({ tx, tenant }: CommunityTransactionCon
     await sql`update public.community_account_preferences set show_global_profile=false
       where tenant_id=${tenant} and user_id=${user} and show_global_profile`.execute(tx)
   }
+  // Staff changes also write this row to invalidate earlier discipline previews.
   return sql`update public.community_accounts set standing=${newStanding},has_disciplinary_restriction=${restricted}
     where tenant_id=${tenant} and user_id=${user}`.execute(tx)
 }
@@ -314,162 +314,221 @@ function createCommunity(db: AppDatabase, requestContext: AuthenticatedContext, 
   })
 }
 
-async function createCommunityEntryRequestRecord(transactionContext: CommunityTransactionContext, kind: Pending['kind']) {
+async function createCommunityEntryRequest(transactionContext: CommunityTransactionContext, kind: PendingEntryRequest['kind']) {
   const { tx, tenant, actor } = transactionContext
   const id = randomUUID()
   await sql`insert into app_private.community_account_requests(id,tenant_id,user_id,requested_by,kind)
     values(${id},${tenant},${actor},${actor},${kind})`.execute(tx)
-  await appendCommunityAuditEvent(transactionContext, actor, kind === 'join' ? 'community_join_requested' : 'community_reactivation_requested', { request_id: id })
   return id
 }
 
-async function closeRequest({ tx, tenant }: CommunityTransactionContext, user: string) {
-  return (await sql<Pending>`delete from app_private.community_account_requests where tenant_id=${tenant}
+async function clearCommunityEntryRequests({ tx, tenant }: CommunityTransactionContext, user: string) {
+  return (await sql<PendingEntryRequest>`delete from app_private.community_account_requests where tenant_id=${tenant}
     and user_id=${user} returning id,kind,user_id`.execute(tx)).rows[0]
 }
 
-async function setStaffStatus(c: CommunityTransactionContext, user: string, before: Staff['status'], after: Staff['status'], action: string, reason?: string) {
-  await sql`update public.tenant_staff_assignments set status=${after} where tenant_id=${c.tenant} and user_id=${user}`.execute(c.tx)
-  await appendCommunityAuditEvent(c, user, action, { before_status: before, after_status: after }, reason)
-}
-function result(c: CommunityTransactionContext, outcome: string): CommandResult { return { outcome, tenantId: c.tenant } }
-async function loadActiveCommunityStaff({ tx, actor, tenant }: CommunityTransactionContext) {
-  requireActiveCommunity(await lockCommunityLifecycleRoot(tx, tenant))
-  return loadStaffAssignmentFacts(tx, tenant, actor)
+async function setStaffStatus({ tx, tenant }: CommunityTransactionContext, user: string, status: Staff['status']) {
+  await sql`update public.tenant_staff_assignments set status=${status} where tenant_id=${tenant} and user_id=${user}`.execute(tx)
 }
 
-async function loadCommunityAccountTarget({ tx, tenant }: CommunityTransactionContext, user: string, revision?: string) {
-  const account = await loadLifecycleAccountFacts(tx, tenant, user)
-  const assignment = await loadStaffAssignmentFacts(tx, tenant, user)
-  requireNonOwnerCommunityAccount(account, assignment, revision)
-  return { account, assignment }
+async function lockCommunityLifecycleRoot(tx: Tx, tenant: string) {
+  const { rows } = await sql<{ operational_status: string }>`select operational_status from public.tenants
+    where id=${tenant} for no key update`.execute(tx)
+  return rows[0]?.operational_status
 }
 
 function joinCommunity(db: AppDatabase, requestContext: AuthenticatedContext, tenant: string, profile: CuratedProfile) {
   return withEligibleActorTransaction(db, requestContext, async tx => {
-    const c = { tx, tenant, actor: requestContext.actorId }
-    const { actor } = c
-    requireActiveCommunity(await lockCommunityLifecycleRoot(tx, tenant))
-    const account = await loadLifecycleAccountFacts(tx, tenant, actor)
-    if (account) return result(c, account.standing === 'inactive' ? 'reactivation_required' : 'already_applied')
+    const transactionContext = { tx, tenant, actor: requestContext.actorId }
+    const { actor } = transactionContext
 
-    const standing = decideCommunityEntryStanding(false, await loadCommunityAutoApproval(tx, tenant))
-    await createCommunityAccount(c, standing, profile)
-    if (standing === 'pending') return { ...result(c, standing), requestId: await createCommunityEntryRequestRecord(c, 'join') }
-    await appendCommunityAuditEvent(c, actor, 'community_approved', { after_standing: standing })
-    return result(c, standing)
+    const operationalStatus = await lockCommunityLifecycleRoot(tx, tenant);
+    requireActiveCommunity(operationalStatus);
+
+    const { existingStanding, autoApproveUsers } = await loadJoinCommunityFacts(tx, tenant, actor)
+    if (existingStanding !== null) {
+      return { outcome: existingStanding === 'inactive' ? 'reactivation_required' : 'already_applied', tenantId: tenant }
+    }
+
+    const standing = autoApproveUsers ? 'approved' : 'pending'
+    await createCommunityAccount(transactionContext, standing, profile)
+
+    if (standing === 'pending') {
+      const requestId = await createCommunityEntryRequest(transactionContext, 'join')
+      await appendCommunityAuditEvent(transactionContext, actor, 'community_join_requested', { request_id: requestId })
+      return { outcome: standing, tenantId: tenant, requestId }
+
+    } else if (standing === 'approved') {
+      await appendCommunityAuditEvent(transactionContext, actor, 'community_approved', { after_standing: standing })
+      return { outcome: standing, tenantId: tenant }
+    }
+
   }, { initialTenantId: tenant })
 }
 
 function deactivateOwnCommunityAccount(db: AppDatabase, requestContext: AuthenticatedContext, tenant: string) {
-  return withEligibleActorTransaction(db, requestContext,
-    tx => deactivateOwnCommunityAccountInTransaction({ tx, tenant, actor: requestContext.actorId }),
-    { initialTenantId: tenant })
-}
+  return withEligibleActorTransaction(db, requestContext, async tx => {
+    const actor = requestContext.actorId
+    const transactionContext = { tx, actor, tenant }
 
-export async function deactivateOwnCommunityAccountInTransaction(c: CommunityTransactionContext) {
-  const { tx, actor, tenant } = c
-  requireActiveCommunity(await lockCommunityLifecycleRoot(tx, tenant))
-  const { account, assignment } = await loadCommunityAccountTarget(c, actor)
-  if (account.standing === 'inactive') return result(c, 'already_applied')
+    const operationalStatus = await lockCommunityLifecycleRoot(tx, tenant);
+    requireActiveCommunity(operationalStatus);
 
-  const pending = await closeRequest(c, actor)
-  await setStandingAndRestriction(c, actor, 'inactive', account.restricted)
-  if (assignment?.status === 'active') await setStaffStatus(c, actor, 'active', 'paused', 'staff_paused')
-  return recordStandingChange(c, actor, account, 'inactive', account.restricted, 'community_deactivated', pending)
+    const { account, assignment } = await loadCommunityLifecycleTargetFacts(tx, tenant, actor)
+    requireNotCommunityOwner(account, assignment)
+
+    if (account.standing === 'inactive') return { outcome: 'already_applied', tenantId: tenant }
+
+    await setStandingAndRestriction(transactionContext, actor, 'inactive', account.restricted)
+
+    if (assignment?.status === 'active') {
+      await setStaffStatus(transactionContext, actor, 'paused')
+      await appendCommunityAuditEvent(transactionContext, actor, 'staff_paused', { before_status: assignment.status, after_status: 'paused' })
+    }
+
+    const clearedRequest = await clearCommunityEntryRequests(transactionContext, actor)
+    const action = 'community_deactivated'
+    await appendCommunityAuditEvent(transactionContext, actor, action, {
+      before_standing: account.standing,
+      after_standing: 'inactive',
+      before_restricted: account.restricted,
+      after_restricted: account.restricted,
+      ...(clearedRequest && { request_id: clearedRequest.id }),
+    })
+
+    return { outcome: action, tenantId: tenant }
+  }, { initialTenantId: tenant })
 }
 
 function reactivateOwnCommunityAccount(db: AppDatabase, requestContext: AuthenticatedContext, tenant: string) {
   return withEligibleActorTransaction(db, requestContext, async tx => {
-    const actor = requestContext.actorId
-    const c = { tx, tenant, actor }
-    requireActiveCommunity(await lockCommunityLifecycleRoot(tx, tenant))
-    const account = await loadLifecycleAccountFacts(tx, tenant, actor)
-    requireInactiveCommunityAccount(account)
+    const actor = requestContext.actorId;
+    const transactionContext = { tx, tenant, actor };
+
+    const operationalStatus = await lockCommunityLifecycleRoot(tx, tenant);
+    requireActiveCommunity(operationalStatus);
+
+    const { account, community } = await loadReactivateCommunityAccountFacts(transactionContext);
+    requireInactiveCommunityAccount(account);
+
     if (account.restricted) {
-      const pending = await loadPendingCommunityReturn(tx, tenant, actor)
-      if (pending) return { ...result(c, 'review_requested'), requestId: pending.id }
-      await setStandingAndRestriction(c, actor, 'inactive', true)
-      return { ...result(c, 'review_requested'), requestId: await createCommunityEntryRequestRecord(c, 'reactivation') }
+      // Read after the account lock so a withdrawal that committed during the wait is visible.
+      const existingRequest = await checkForExistingRequest(transactionContext);
+
+      if (existingRequest) {
+        return { outcome: "review_requested", tenantId: tenant, requestId: existingRequest.id, };
+
+      } else {
+        await setStandingAndRestriction(transactionContext, actor, "inactive", true);
+        const requestId = await createCommunityEntryRequest(transactionContext, "reactivation");
+        await appendCommunityAuditEvent(transactionContext, actor, "community_reactivation_requested", { request_id: requestId });
+
+        return { outcome: "review_requested", tenantId: tenant, requestId };
+      }
     }
 
-    const standing = decideCommunityEntryStanding(account.approved, await loadCommunityAutoApproval(tx, tenant))
-    await setStandingAndRestriction(c, actor, standing)
-    if (standing === 'pending') return { ...result(c, standing), requestId: await createCommunityEntryRequestRecord(c, 'join') }
-    await appendCommunityAuditEvent(c, actor, account.approved ? 'community_reactivated' : 'community_approved', { after_standing: standing })
-    return result(c, standing)
+    if (!community)
+      throw new Error("Query failed to return community settings");
+
+    const standing = account.previouslyApproved || community.autoApproveUsers ? "approved" : "pending";
+    await setStandingAndRestriction(transactionContext, actor, standing);
+
+    if (standing === "pending") {
+      const requestId = await createCommunityEntryRequest(transactionContext, "join");
+      await appendCommunityAuditEvent(transactionContext, actor, "community_join_requested", { request_id: requestId });
+
+      return { outcome: standing, tenantId: tenant, requestId };
+
+    } else {
+      await appendCommunityAuditEvent(transactionContext, actor, account.previouslyApproved ? "community_reactivated" : "community_approved", { after_standing: standing });
+      
+      return { outcome: standing, tenantId: tenant };
+    }
   }, { initialTenantId: tenant })
 }
 
-async function deleteCommunityEntryRequestRecord({ tx, tenant }: CommunityTransactionContext, user: string, requestId: string) {
-  const deletedRequest = (await sql<Pending>`delete from app_private.community_account_requests
-    where tenant_id=${tenant} and user_id=${user} and id=${requestId} returning id,kind,user_id`.execute(tx)).rows[0]
-  if (!deletedRequest) throw new ApplicationError(409, 'stale_state')
+async function deleteCommunityEntryRequest({ tx, tenant }: CommunityTransactionContext, user: string, requestId: string, expectedKind?: PendingEntryRequest['kind']) {
+  const kindFilter = expectedKind === undefined ? sql`` : sql` and kind=${expectedKind}`
+  const deletedRequest = (await sql<PendingEntryRequest>`delete from app_private.community_account_requests
+    where tenant_id=${tenant} and user_id=${user} and id=${requestId}${kindFilter} returning id,kind,user_id`.execute(tx)).rows[0]
+  if (!deletedRequest) throw new ApplicationError(409, 'Stale state: Could no longer find request to be deleted.')
   return deletedRequest
 }
 
 function withdrawCommunityEntryRequest(db: AppDatabase, requestContext: AuthenticatedContext, tenant: string, requestId: string) {
   return withEligibleActorTransaction(db, requestContext, async tx => {
     const actor = requestContext.actorId
-    const c = { tx, tenant, actor }
+    const transactionContext = { tx, tenant, actor }
+
     const facts = await loadCommunityWithdrawalFacts(tx, tenant, actor, requestId)
-    requireActiveCommunity(facts)
+    requireActiveCommunity(facts?.operational_status)
     requireOwnActivationRequest(facts?.user_id, actor)
     requireWithdrawableCommunityAccount(facts?.standing)
-    const deletedRequest = await deleteCommunityEntryRequestRecord(c, actor, requestId)
+
+    const deletedRequest = await deleteCommunityEntryRequest(transactionContext, actor, requestId)
     const reactivation = deletedRequest.kind === 'reactivation'
-    const changed = await setStandingAndRestriction(c, actor, 'inactive', reactivation)
-    if (changed.numAffectedRows !== 1n) throw new ApplicationError(404, 'missing')
+    const changedRows = await setStandingAndRestriction(transactionContext, actor, 'inactive', reactivation)
+
+    if (changedRows.numAffectedRows !== 1n) throw new ApplicationError(404, 'missing')
+
     const action = reactivation ? 'community_reactivation_withdrawn' : 'community_join_withdrawn'
-    await appendCommunityAuditEvent(c, actor, action, { request_id: deletedRequest.id })
-    return result(c, action)
+    await appendCommunityAuditEvent(transactionContext, actor, action, { request_id: deletedRequest.id })
+
+    return { outcome: action, tenantId: tenant }
   }, { initialTenantId: tenant })
 }
 
-function approveCommunityJoinRequest(db: AppDatabase, requestContext: AuthenticatedContext, tenant: string, requestId: string, revision: string) {
+function approveJoinCommunityRequest(db: AppDatabase, requestContext: AuthenticatedContext, tenant: string, requestId: string, revision: string) {
   return withEligibleActorTransaction(db, requestContext, async tx => {
-    const c = { tx, tenant, actor: requestContext.actorId }
-    requireActiveStaffPermission(await loadActiveCommunityStaff(c), 'can_approve_users')
-    const pending = await loadCommunityRequestFacts(tx, tenant, requestId)
-    requireCommunityJoinRequest(pending)
-    const { account } = await loadCommunityAccountTarget(c, pending.user_id, revision)
-    const deletedRequest = await deleteCommunityEntryRequestRecord(c, pending.user_id, requestId)
-    requireCommunityJoinRequest(deletedRequest)
-    requireCanApproveCommunityRequest(account)
-    await setStandingAndRestriction(c, pending.user_id, 'approved')
-    await appendCommunityAuditEvent(c, pending.user_id, 'community_approved', { request_id: deletedRequest.id })
-    return result(c, 'community_approved')
+    const transactionContext = { tx, tenant, actor: requestContext.actorId }
+
+    const operationalStatus = await lockCommunityLifecycleRoot(tx, tenant)
+    requireActiveCommunity(operationalStatus)
+
+    const actorStaffRecord = await loadCommunityStaffFacts(transactionContext)
+    requireActiveStaffPermission(actorStaffRecord, 'can_approve_users')
+
+    const joinFacts = await loadApproveJoinCommunityFacts(tx, tenant, requestId)
+    requireEligibleJoinRequest(joinFacts, revision)
+
+    const { request } = joinFacts
+    const deletedRequest = await deleteCommunityEntryRequest(transactionContext, request.user_id, request.id, 'join')
+
+    await setStandingAndRestriction(transactionContext, request.user_id, 'approved')
+    await appendCommunityAuditEvent(transactionContext, request.user_id, 'community_approved', { request_id: deletedRequest.id })
+
+    return { outcome: 'community_approved', tenantId: tenant }
   }, { initialTenantId: tenant })
-}
-
-async function recordStandingChange(c: CommunityTransactionContext, user: string, before: Account, standing: Account['standing'], restricted: boolean,
-  action: string, pending: Pending | undefined, reason?: string) {
-  await appendCommunityAuditEvent(c, user, action, {
-    before_standing: before.standing, after_standing: standing, before_restricted: before.restricted,
-    after_restricted: restricted, ...(pending && { request_id: pending.id })
-  }, reason)
-  return result(c, action)
-}
-
-async function revokeStaffForDiscipline(c: CommunityTransactionContext, target: string, assignment: Staff | undefined) {
-  if (assignment && assignment.status !== 'revoked') await setStaffStatus(c, target, assignment.status, 'revoked', 'staff_revoked')
 }
 
 function suspendCommunityAccount(db: AppDatabase, requestContext: AuthenticatedContext, tenant: string, input: CommunityDisciplineInput) {
   return withEligibleActorTransaction(db, requestContext, async tx => {
     const c = { tx, tenant, actor: requestContext.actorId }
     const { target, revision, reason } = input
-    const staff = await loadActiveCommunityStaff(c)
+    requireActiveCommunity(await lockCommunityLifecycleRoot(tx, tenant))
+    const staff = await loadCommunityStaffFacts(c)
     requireActiveStaffPermission(staff, 'can_discipline_users')
-    const { account, assignment } = await loadCommunityAccountTarget(c, target, revision)
+    const { account, assignment } = await loadCommunityLifecycleTargetFacts(tx, tenant, target)
+    requireNotCommunityOwner(account, assignment, revision)
     requireCanDisciplineStaffAccount(staff, assignment)
     requireSuspendableCommunityAccount(account.standing)
-    if (account.standing === 'suspended') return result(c, 'already_applied')
+    if (account.standing === 'suspended') return { outcome: 'already_applied', tenantId: tenant }
 
-    const pending = await closeRequest(c, target)
+    const clearedRequest = await clearCommunityEntryRequests(c, target)
     await setStandingAndRestriction(c, target, 'suspended', true)
-    await revokeStaffForDiscipline(c, target, assignment)
-    return recordStandingChange(c, target, account, 'suspended', true, 'community_suspended', pending, reason)
+    if (assignment && assignment.status !== 'revoked') {
+      await setStaffStatus(c, target, 'revoked')
+      await appendCommunityAuditEvent(c, target, 'staff_revoked', { before_status: assignment.status, after_status: 'revoked' })
+    }
+    const action = 'community_suspended'
+    await appendCommunityAuditEvent(c, target, action, {
+      before_standing: account.standing,
+      after_standing: 'suspended',
+      before_restricted: account.restricted,
+      after_restricted: true,
+      ...(clearedRequest && { request_id: clearedRequest.id }),
+    }, reason)
+    return { outcome: action, tenantId: tenant }
   }, { initialTenantId: tenant })
 }
 
@@ -477,16 +536,29 @@ function removeUserFromCommunity(db: AppDatabase, requestContext: AuthenticatedC
   return withEligibleActorTransaction(db, requestContext, async tx => {
     const c = { tx, tenant, actor: requestContext.actorId }
     const { target, revision, reason } = input
-    const staff = await loadActiveCommunityStaff(c)
+    requireActiveCommunity(await lockCommunityLifecycleRoot(tx, tenant))
+    const staff = await loadCommunityStaffFacts(c)
     requireActiveStaffPermission(staff, 'can_discipline_users')
-    const { account, assignment } = await loadCommunityAccountTarget(c, target, revision)
+    const { account, assignment } = await loadCommunityLifecycleTargetFacts(tx, tenant, target)
+    requireNotCommunityOwner(account, assignment, revision)
     requireCanDisciplineStaffAccount(staff, assignment)
-    if (account.standing === 'inactive' && account.restricted) return result(c, 'already_applied')
+    if (account.standing === 'inactive' && account.restricted) return { outcome: 'already_applied', tenantId: tenant }
 
-    const pending = await closeRequest(c, target)
+    const clearedRequest = await clearCommunityEntryRequests(c, target)
     await setStandingAndRestriction(c, target, 'inactive', true)
-    await revokeStaffForDiscipline(c, target, assignment)
-    return recordStandingChange(c, target, account, 'inactive', true, 'community_removed', pending, reason)
+    if (assignment && assignment.status !== 'revoked') {
+      await setStaffStatus(c, target, 'revoked')
+      await appendCommunityAuditEvent(c, target, 'staff_revoked', { before_status: assignment.status, after_status: 'revoked' })
+    }
+    const action = 'community_removed'
+    await appendCommunityAuditEvent(c, target, action, {
+      before_standing: account.standing,
+      after_standing: 'inactive',
+      before_restricted: account.restricted,
+      after_restricted: true,
+      ...(clearedRequest && { request_id: clearedRequest.id }),
+    }, reason)
+    return { outcome: action, tenantId: tenant }
   }, { initialTenantId: tenant })
 }
 
@@ -494,58 +566,69 @@ function clearCommunityAccountRestriction(db: AppDatabase, requestContext: Authe
   return withEligibleActorTransaction(db, requestContext, async tx => {
     const c = { tx, tenant, actor: requestContext.actorId }
     const { target, revision, reason } = input
-    requireActiveStaffPermission(await loadActiveCommunityStaff(c), 'can_discipline_users')
-    const { account } = await loadCommunityAccountTarget(c, target, revision)
+    requireActiveCommunity(await lockCommunityLifecycleRoot(tx, tenant))
+    requireActiveStaffPermission(await loadCommunityStaffFacts(c), 'can_discipline_users')
+    const { account, assignment } = await loadCommunityLifecycleTargetFacts(tx, tenant, target)
+    requireNotCommunityOwner(account, assignment, revision)
     requireRestrictedCommunityAccount(account.restricted)
     const standing = account.standing === 'suspended' ? 'approved' : 'inactive'
-    const pending = await closeRequest(c, target)
+    const clearedRequest = await clearCommunityEntryRequests(c, target)
     await setStandingAndRestriction(c, target, standing)
-    return recordStandingChange(c, target, account, standing, false, 'community_restriction_cleared', pending, reason)
+    const action = 'community_restriction_cleared'
+    await appendCommunityAuditEvent(c, target, action, {
+      before_standing: account.standing,
+      after_standing: standing,
+      before_restricted: account.restricted,
+      after_restricted: false,
+      ...(clearedRequest && { request_id: clearedRequest.id }),
+    }, reason)
+    return { outcome: action, tenantId: tenant }
   }, { initialTenantId: tenant })
 }
 
-async function finishStaffChange(c: CommunityTransactionContext, target: string, account: Account) {
-  // A staff change invalidates an earlier discipline preview for this target.
-  await setStandingAndRestriction(c, target, account.standing, account.restricted)
-  return result(c, 'saved')
-}
-
 function grantCommunityStaffAssignment(db: AppDatabase, requestContext: AuthenticatedContext, tenant: string, target: string) {
-  return withEligibleActorTransaction(db, requestContext,
-    tx => grantCommunityStaffAssignmentInTransaction({ tx, tenant, actor: requestContext.actorId }, target),
-    { initialTenantId: tenant })
-}
-
-export async function grantCommunityStaffAssignmentInTransaction(c: CommunityTransactionContext, target: string) {
-  const { tx, tenant } = c
-  requireActiveStaffPermission(await loadActiveCommunityStaff(c), 'can_grant_staff')
-  const { account, assignment } = await loadCommunityAccountTarget(c, target)
-  requireNewStaffAssignment(account.standing, assignment)
-  requireEligibleStaffGrantTarget(await lockStaffGrantAuthEligibility(tx, target))
-  await sql`insert into public.tenant_staff_assignments(tenant_id,user_id,role) values(${tenant},${target},'admin')`.execute(tx)
-  await appendCommunityAuditEvent(c, target, 'staff_created', { after_status: 'active' })
-  return finishStaffChange(c, target, account)
+  return withEligibleActorTransaction(db, requestContext, async tx => {
+    const c = { tx, tenant, actor: requestContext.actorId }
+    requireActiveCommunity(await lockCommunityLifecycleRoot(tx, tenant))
+    requireActiveStaffPermission(await loadCommunityStaffFacts(c), 'can_grant_staff')
+    const { account, assignment } = await loadCommunityLifecycleTargetFacts(tx, tenant, target)
+    requireNotCommunityOwner(account, assignment)
+    requireNewStaffAssignment(account.standing, assignment)
+    requireEligibleStaffGrantTarget(await lockStaffGrantAuthEligibility(tx, target))
+    await sql`insert into public.tenant_staff_assignments(tenant_id,user_id,role) values(${tenant},${target},'admin')`.execute(tx)
+    await appendCommunityAuditEvent(c, target, 'staff_created', { after_status: 'active' })
+    await setStandingAndRestriction(c, target, account.standing, account.restricted)
+    return { outcome: 'saved', tenantId: tenant }
+  }, { initialTenantId: tenant })
 }
 
 function resumeCommunityStaffAssignment(db: AppDatabase, requestContext: AuthenticatedContext, tenant: string, target: string) {
   return withEligibleActorTransaction(db, requestContext, async tx => {
     const c = { tx, tenant, actor: requestContext.actorId }
-    requireActiveStaffPermission(await loadActiveCommunityStaff(c), 'can_grant_staff')
-    const { account, assignment } = await loadCommunityAccountTarget(c, target)
+    requireActiveCommunity(await lockCommunityLifecycleRoot(tx, tenant))
+    requireActiveStaffPermission(await loadCommunityStaffFacts(c), 'can_grant_staff')
+    const { account, assignment } = await loadCommunityLifecycleTargetFacts(tx, tenant, target)
+    requireNotCommunityOwner(account, assignment)
     requireResumableStaffAssignment(account.standing, assignment, target === c.actor)
-    await setStaffStatus(c, target, assignment.status, 'active', 'staff_resumed')
-    return finishStaffChange(c, target, account)
+    await setStaffStatus(c, target, 'active')
+    await appendCommunityAuditEvent(c, target, 'staff_resumed', { before_status: assignment.status, after_status: 'active' })
+    await setStandingAndRestriction(c, target, account.standing, account.restricted)
+    return { outcome: 'saved', tenantId: tenant }
   }, { initialTenantId: tenant })
 }
 
 function revokeCommunityStaffAssignment(db: AppDatabase, requestContext: AuthenticatedContext, tenant: string, target: string, reason?: string) {
   return withEligibleActorTransaction(db, requestContext, async tx => {
     const c = { tx, tenant, actor: requestContext.actorId }
-    requireActiveStaffPermission(await loadActiveCommunityStaff(c), 'can_discipline_staff')
-    const { account, assignment } = await loadCommunityAccountTarget(c, target)
+    requireActiveCommunity(await lockCommunityLifecycleRoot(tx, tenant))
+    requireActiveStaffPermission(await loadCommunityStaffFacts(c), 'can_discipline_staff')
+    const { account, assignment } = await loadCommunityLifecycleTargetFacts(tx, tenant, target)
+    requireNotCommunityOwner(account, assignment)
     requireActiveOrPausedStaffAssignment(assignment)
-    await setStaffStatus(c, target, assignment.status, 'revoked', 'staff_revoked', reason)
-    return finishStaffChange(c, target, account)
+    await setStaffStatus(c, target, 'revoked')
+    await appendCommunityAuditEvent(c, target, 'staff_revoked', { before_status: assignment.status, after_status: 'revoked' }, reason)
+    await setStandingAndRestriction(c, target, account.standing, account.restricted)
+    return { outcome: 'saved', tenantId: tenant }
   }, { initialTenantId: tenant })
 }
 
@@ -560,14 +643,17 @@ function staffPermissionChanges(assignment: Staff, permissions: Partial<StaffPer
 function reappointCommunityStaff(db: AppDatabase, requestContext: AuthenticatedContext, tenant: string, target: string, permissions: StaffPermissions) {
   return withEligibleActorTransaction(db, requestContext, async tx => {
     const c = { tx, tenant, actor: requestContext.actorId }
-    requireCommunityOwner(await loadActiveCommunityStaff(c))
-    const { account, assignment } = await loadCommunityAccountTarget(c, target)
+    requireActiveCommunity(await lockCommunityLifecycleRoot(tx, tenant))
+    requireCommunityOwner(await loadCommunityStaffFacts(c))
+    const { account, assignment } = await loadCommunityLifecycleTargetFacts(tx, tenant, target)
+    requireNotCommunityOwner(account, assignment)
     requireReappointableStaffAssignment(account.standing, assignment)
     const changes = staffPermissionChanges(assignment, permissions)
     await sql`update public.tenant_staff_assignments set ${sql.join([...changes.sets, sql`status='active'`])}
       where tenant_id=${tenant} and user_id=${target}`.execute(tx)
     await appendCommunityAuditEvent(c, target, 'staff_reappointed', { permissions: changes.audit, before_status: 'revoked', after_status: 'active' })
-    return finishStaffChange(c, target, account)
+    await setStandingAndRestriction(c, target, account.standing, account.restricted)
+    return { outcome: 'saved', tenantId: tenant }
   }, { initialTenantId: tenant })
 }
 
@@ -579,28 +665,30 @@ function updateCommunityStaffPermissions(db: AppDatabase, requestContext: Authen
 
 export async function updateCommunityStaffPermissionsInTransaction(c: CommunityTransactionContext, target: string, permissions: Partial<StaffPermissions>) {
   const { tx, tenant } = c
-  const staff = await loadActiveCommunityStaff(c)
+  requireActiveCommunity(await lockCommunityLifecycleRoot(tx, tenant))
+  const staff = await loadCommunityStaffFacts(c)
   requireActiveStaffPermission(staff, 'can_grant_staff')
-  const { account, assignment } = await loadCommunityAccountTarget(c, target)
+  const { account, assignment } = await loadCommunityLifecycleTargetFacts(tx, tenant, target)
+  requireNotCommunityOwner(account, assignment)
   requireActiveOrPausedStaffAssignment(assignment)
   requireEditableStaffPermissions(staff.role, permissions)
   const changes = staffPermissionChanges(assignment, permissions)
-  if (!changes.sets.length) return result(c, 'already_applied')
+  if (!changes.sets.length) return { outcome: 'already_applied', tenantId: tenant }
   await sql`update public.tenant_staff_assignments set ${sql.join(changes.sets)}
     where tenant_id=${tenant} and user_id=${target}`.execute(tx)
   await appendCommunityAuditEvent(c, target, 'staff_permissions_changed', { permissions: changes.audit })
-  return finishStaffChange(c, target, account)
+  await setStandingAndRestriction(c, target, account.standing, account.restricted)
+  return { outcome: 'saved', tenantId: tenant }
 }
 
-async function setCommunityArchiveStatus(c: CommunityTransactionContext, status: 'active' | 'archived', action: 'tenants.archive' | 'tenants.restore') {
-  const { tx, tenant, actor } = c
-  const site = await lockCommunityLifecycleRoot(tx, tenant)
-  requireCommunityLifecycleRoot(site)
-  requireCommunityOwner(await loadStaffAssignmentFacts(tx, tenant, actor))
-  if (site.operational_status === status) return result(c, 'already_applied')
+async function setCommunityArchiveStatus(c: CommunityTransactionContext, status: 'active' | 'archived') {
+  const { tx, tenant } = c
+  const operationalStatus = await lockCommunityLifecycleRoot(tx, tenant)
+  requireCommunityLifecycleRoot(operationalStatus)
+  requireCommunityOwner(await loadCommunityStaffFacts(c))
+  if (operationalStatus === status) return false
   await sql`update public.tenants set operational_status=${status} where id=${tenant}`.execute(tx)
-  await appendCommunityAuditEvent(c, null, action)
-  return result(c, status)
+  return true
 }
 
 function archiveCommunity(db: AppDatabase, requestContext: AuthenticatedContext, tenant: string) {
@@ -609,14 +697,19 @@ function archiveCommunity(db: AppDatabase, requestContext: AuthenticatedContext,
     { initialTenantId: tenant })
 }
 
-export function archiveCommunityInTransaction(c: CommunityTransactionContext) {
-  return setCommunityArchiveStatus(c, 'archived', 'tenants.archive')
+export async function archiveCommunityInTransaction(c: CommunityTransactionContext) {
+  if (!await setCommunityArchiveStatus(c, 'archived')) return { outcome: 'already_applied', tenantId: c.tenant }
+  await appendCommunityAuditEvent(c, null, 'tenants.archive')
+  return { outcome: 'archived', tenantId: c.tenant }
 }
 
 function restoreCommunity(db: AppDatabase, requestContext: AuthenticatedContext, tenant: string) {
-  return withEligibleActorTransaction(db, requestContext,
-    tx => setCommunityArchiveStatus({ tx, tenant, actor: requestContext.actorId }, 'active', 'tenants.restore'),
-    { initialTenantId: tenant })
+  return withEligibleActorTransaction(db, requestContext, async tx => {
+    const c = { tx, tenant, actor: requestContext.actorId }
+    if (!await setCommunityArchiveStatus(c, 'active')) return { outcome: 'already_applied', tenantId: tenant }
+    await appendCommunityAuditEvent(c, null, 'tenants.restore')
+    return { outcome: 'active', tenantId: tenant }
+  }, { initialTenantId: tenant })
 }
 
 // Requests and reviews
@@ -832,7 +925,7 @@ export async function configurationCopy(tx: Tx, actor: string, tenant: string, c
 async function authorizeConfigurationWrite(tx: Tx, actor: string, tenant: string, kind: ConfigurationKind) {
   const site = (await sql`select id from public.tenants where id=${tenant} for no key update`.execute(tx)).rows[0]
   if (!site) throw new ApplicationError(404, 'missing')
-  const facts = await loadConfigurationFacts(tx, actor, tenant)
+  const facts = await loadCommunityManagementFacts(tx, actor, tenant)
   requireCanEditConfiguration(facts, kind)
 }
 
@@ -985,7 +1078,7 @@ async function listAccountRecords<K extends RecordKind>(tx: Tx, actor: string, t
 export async function setParticipantPermission(tx: Tx, actor: string, tenant: string, target: string, enabled: boolean) {
   const site = (await sql`select id from public.tenants where id=${tenant} for no key update`.execute(tx)).rows[0]
   if (!site) throw new ApplicationError(404, 'missing')
-  requireCanManageParticipantPermissions(await loadAccountRecordFacts(tx, actor, tenant))
+  requireCanManageParticipantPermissions(await loadCommunityManagementFacts(tx, actor, tenant))
   const before = (await sql<Records['participant']>`select ${sql.join(columns.participant.map(key => sql.id(key)))} from public.community_account_permissions
     where tenant_id=${tenant} and user_id=${target} for update`.execute(tx)).rows[0]
   if (!before) throw new ApplicationError(404, 'missing')
