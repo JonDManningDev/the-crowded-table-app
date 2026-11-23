@@ -51,7 +51,7 @@ const commandCases = [
   ['deactivateOwnCommunityAccount', { kind: 'deactivate' }, { requestId: targetId }, []],
   ['reactivateOwnCommunityAccount', { kind: 'reactivate' }, { profile }, []],
   ['withdrawCommunityEntryRequest', { kind: 'withdraw', requestId: targetId }, { requestId: undefined }, [targetId]],
-  ['approveCommunityJoinRequest', { kind: 'approve', requestId: targetId, revision: actorId }, { revision: undefined }, [targetId, actorId]],
+  ['approveJoinCommunityRequest', { kind: 'approve', requestId: targetId, revision: actorId }, { revision: undefined }, [targetId, actorId]],
   ['suspendCommunityAccount', { kind: 'suspend', ...discipline }, { reason: false }, [discipline]],
   ['removeUserFromCommunity', { kind: 'remove', target: targetId, revision: actorId }, { target: 1 }, [{ ...discipline, reason: undefined }]],
   ['clearCommunityAccountRestriction', { kind: 'clear', target: targetId, revision: actorId }, { revision: undefined }, [{ ...discipline, reason: undefined }]],

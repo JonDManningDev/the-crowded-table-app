@@ -7,7 +7,7 @@ import { sql } from 'kysely'
 import { withEligibleActorTransaction, connectDatabase } from '../src/database.ts'
 import { configurationDetails, configurationSettings, configurationCopy, archiveCommunityInTransaction, readConfigurationDetails } from '../src/features/communities/service.ts'
 import { copySlots, staffFlags } from '../src/features/communities/types.ts'
-import { loadConfigurationFacts, loadAccountRecordFacts } from '../src/features/communities/policies.ts'
+import { loadCommunityManagementFacts } from '../src/features/communities/policies.ts'
 import { buildApi } from '../src/app.ts'
 import { verifyBearer } from '../src/token-verifier.ts'
 import { localStack } from '../../supabase/tests/local-stack.mjs'
@@ -119,19 +119,17 @@ try {
   for(const flag of staffFlags) assert.equal(noPermissions.assignment[flag],false)
   await cmd(owner,{kind:'permissions',target:settings.id,permissions:{can_manage_settings:true}})
   await cmd(owner,{kind:'permissions',target:editor.id,permissions:{can_modify_content:true}})
-  // Exercise the public policy-loader contracts with real runtime RLS. Missing
+  // Exercise the shared policy loader with real runtime RLS. Missing
   // child rows must not remove a visible tenant or invent staff authority.
   async function staffFacts(actor, targetTenant=tenant) {
     return withEligibleActorTransaction(db, { actorId:actor.id, requestId:randomUUID() }, async tx=>{
       await sql`select set_config('ct.tenant_id',${targetTenant},true)`.execute(tx)
       await sql`select id from public.tenants where id=${targetTenant} for share`.execute(tx)
-      const facts=await loadConfigurationFacts(tx,actor.id,targetTenant)
-      assert.deepEqual(await loadAccountRecordFacts(tx,actor.id,targetTenant),facts)
-      return facts
+      return loadCommunityManagementFacts(tx,actor.id,targetTenant)
     })
   }
   for(const [actor,standing] of [[member,'approved'],[pending,'pending'],[outsider,undefined]]) {
-    assert.deepEqual(await staffFacts(actor),{site:{operational_status:'active'},account:standing?{standing}:undefined,assignment:undefined})
+    assert.deepEqual(await staffFacts(actor),{community:{operational_status:'active'},account:standing?{standing}:undefined,assignment:undefined})
   }
   const editorFacts=await staffFacts(editor)
   assert.deepEqual(editorFacts.account,{standing:'approved'})
@@ -139,8 +137,8 @@ try {
   assert.equal(editorFacts.assignment.status,'active')
   assert.equal(editorFacts.assignment.can_modify_content,true)
   assert.equal(editorFacts.assignment.can_manage_settings,false)
-  assert.deepEqual(await staffFacts(editor,otherTenant),{site:{operational_status:'active'},account:undefined,assignment:undefined})
-  assert.deepEqual(await staffFacts(owner,randomUUID()),{site:undefined,account:undefined,assignment:undefined})
+  assert.deepEqual(await staffFacts(editor,otherTenant),{community:{operational_status:'active'},account:undefined,assignment:undefined})
+  assert.deepEqual(await staffFacts(owner,randomUUID()),{community:undefined,account:undefined,assignment:undefined})
   await cmd(owner,{kind:'auto-approval',enabled:false},400)
 
   for(const actor of [owner,settings,editor,member]) {
@@ -392,7 +390,7 @@ try {
   for(const actor of [member,editor,settings,pending,outsider]) {
     await details(actor,undefined,404);await config(actor,undefined,404);await copy(actor,undefined,undefined,404)
   }
-  assert.deepEqual(await staffFacts(editor),{site:{operational_status:'archived'},account:undefined,assignment:undefined})
+  assert.deepEqual(await staffFacts(editor),{community:{operational_status:'archived'},account:undefined,assignment:undefined})
   const archivedOwner=await staffFacts(owner)
   assert.deepEqual(archivedOwner.account,{standing:'approved'})
   assert.equal(archivedOwner.assignment.role,'owner')

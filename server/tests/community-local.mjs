@@ -5,17 +5,21 @@ import pg from 'pg'
 import { createClient } from '@supabase/supabase-js'
 import { sql } from 'kysely'
 import { withEligibleActorTransaction, connectDatabase } from '../src/database.ts'
-import { archiveCommunityInTransaction, grantCommunityStaffAssignmentInTransaction } from '../src/features/communities/service.ts'
+import { archiveCommunityInTransaction } from '../src/features/communities/service.ts'
 import { buildApi } from '../src/app.ts'
 import { verifyBearer } from '../src/token-verifier.ts'
 import { localStack } from '../../supabase/tests/local-stack.mjs'
+import { holdCommunityCommandBeforeCommit } from './helpers/community-command-race.mjs'
+import { logLocalHttpErrors } from './helpers/local-http-diagnostics.mjs'
 
 const local = localStack()
 const endpoint = new URL(process.env.DATABASE_URL)
 assert.equal(endpoint.host, new URL(local.DB_URL).host)
 assert.equal(endpoint.pathname, '/postgres')
 const db = connectDatabase(endpoint.href)
-const app = buildApi({ db, verify: verifyBearer(local.API_URL, local.ANON_KEY, local.issuer), cursors: directoryCursors(randomBytes(32).toString('hex')), cleanup: () => db.destroy() })
+const verify = verifyBearer(local.API_URL, local.ANON_KEY, local.issuer)
+const app = buildApi({ db, verify, cursors: directoryCursors(randomBytes(32).toString('hex')), cleanup: () => db.destroy() })
+logLocalHttpErrors(app)
 const admin = new pg.Client({ connectionString: local.DB_URL })
 const authOptions = { auth: { persistSession: false, autoRefreshToken: false } }
 const authAdmin = createClient(local.API_URL, local.SERVICE_ROLE_KEY, authOptions).auth.admin
@@ -116,6 +120,9 @@ try {
   assert.equal((await readOwnCommunityEntryRequest(member)).request.request_id, second.requestId)
   await cmd(other, { kind: 'approve', requestId: second.requestId, revision: state.revision }, 403)
   await cmd(owner, { kind: 'approve', requestId: first.requestId, revision: state.revision }, 409)
+  const staleRevision = await cmd(owner, { kind: 'approve', requestId: second.requestId, revision: randomUUID() }, 409)
+  assert.equal(staleRevision.code, 'stale_state')
+  assert.equal((await readOwnCommunityEntryRequest(member)).request.request_id, second.requestId)
   await admin.query("update auth.users set banned_until=now()+interval '1 hour' where id=$1",[member.id])
   await cmd(owner, { kind: 'approve', requestId: second.requestId, revision: state.revision })
   const candidates = (viewer, after) => send(viewer, '/api/communities/' + tenant + '/staff-candidates' + (after ? '?after=' + after : ''))
@@ -146,6 +153,13 @@ try {
   await cmd(member, { kind: 'reactivate' })
   await cmd(member, { kind: 'reactivate' }, 409)
   await cmd(owner, { kind: 'resume', target: member.id })
+  const staffTransitions = await admin.query(`select a.action,a.details,a.reason,c.category
+    from public.tenant_admin_actions a join app_private.tenant_admin_action_categories c on c.action_id=a.id
+    where a.tenant_id=$1 and a.target_user_id=$2 and a.action in ('staff_paused','staff_resumed') order by a.action`, [tenant, member.id])
+  assert.deepEqual(staffTransitions.rows, [
+    { action: 'staff_paused', details: { before_status: 'active', after_status: 'paused' }, reason: null, category: 'staff_account' },
+    { action: 'staff_resumed', details: { before_status: 'paused', after_status: 'active' }, reason: null, category: 'staff_account' },
+  ])
   state = await review(owner, member.id)
   await cmd(owner, { kind: 'suspend', target: member.id, revision: state.revision, reason: 'Fixture reason' })
   const audit = await admin.query(`select a.action,a.created_by,a.reason,c.category from public.tenant_admin_actions a
@@ -224,6 +238,15 @@ try {
     {show_global_profile:false,allow_direct_messages:false,allow_private_invitations:false})
   const restricted = await cmd(member,{kind:'reactivate'})
   assert.equal((await cmd(member,{kind:'reactivate'})).requestId,restricted.requestId)
+  const requestAudits = await admin.query(`select action, details->>'request_id' as request_id
+    from public.tenant_admin_actions
+    where tenant_id=$1 and target_user_id=$2 and action in ('community_join_requested','community_reactivation_requested')
+    order by array_position($3::text[],details->>'request_id')`, [tenant, member.id, [first.requestId, second.requestId, restricted.requestId]])
+  assert.deepEqual(requestAudits.rows, [
+    { action: 'community_join_requested', request_id: first.requestId },
+    { action: 'community_join_requested', request_id: second.requestId },
+    { action: 'community_reactivation_requested', request_id: restricted.requestId },
+  ])
   assert.equal((await queue(other)).rows[0].id,restricted.requestId)
   await cmd(owner, { kind: 'approve', requestId: restricted.requestId, revision: (await review(owner, member.id)).revision }, 409)
   assert.equal((await readOwnCommunityEntryRequest(member)).request.request_id, restricted.requestId)
@@ -269,28 +292,28 @@ try {
   await deniedGrant
   assert.ok(!(await candidates(owner)).rows.some(row=>row.user_id===applicant.id))
   await admin.query('update auth.users set banned_until=null where id=$1',[applicant.id])
-  let releaseGrant,signalGrant
-  const grantGate=new Promise(resolve=>{releaseGrant=resolve})
-  const grantReady=new Promise(resolve=>{signalGrant=resolve})
-  const grantOperation=randomUUID()
-  const heldGrant=withEligibleActorTransaction(db,{actorId:owner.id,requestId:grantOperation},async tx=>{
-    const result=await grantCommunityStaffAssignmentInTransaction({ tx, actor: owner.id, tenant }, applicant.id)
-    signalGrant((await sql`select pg_backend_pid() as pid`.execute(tx)).rows[0].pid)
-    await grantGate
-    return result
-  }, { initialTenantId: tenant })
-  const grantPid=await Promise.race([grantReady,heldGrant.then(()=>{throw Error('grant exited before barrier')})])
+  const applicantRevision = (await review(owner, applicant.id)).revision
   const authWriter=new pg.Client({connectionString:local.DB_URL})
   await authWriter.connect()
-  let ban
+  const heldGrant = holdCommunityCommandBeforeCommit({ endpoint: endpoint.href, verify, tenant, actor: owner,
+    command: { kind: 'grant', target: applicant.id }, expectedOutcome: 'saved', localDiagnostics: true })
+  let ban, grantOperation
   try {
+    const { pid, operationId } = await heldGrant.beforeCommit
+    grantOperation = operationId
     ban=authWriter.query("update auth.users set banned_until=now()+interval '1 hour' where id=$1",[applicant.id])
     ban.catch(()=>{})
-    await waitForAuthBlocker(grantPid)
-  } finally { releaseGrant() }
-  try { await heldGrant; await ban } finally { await authWriter.end() }
+    await waitForAuthBlocker(pid)
+  } finally {
+    heldGrant.release()
+    await Promise.allSettled([heldGrant.done, ban])
+    await authWriter.end()
+  }
+  await heldGrant.done
+  await ban
   assert.equal((await admin.query("select count(*)::int as n from public.tenant_admin_actions where operation_id=$1 and action='staff_created'",[grantOperation])).rows[0].n,1)
   await admin.query('update auth.users set banned_until=null where id=$1',[applicant.id])
+  assert.notEqual((await review(owner, applicant.id)).revision, applicantRevision)
 
   // Hold the serialization lock and prove that the real competing API call
   // waits before reading authority. Release only after observing the blocker.
@@ -314,8 +337,11 @@ try {
     return response
   }
   const waitingMember = await user()
-  await send(owner,'/api/communities/'+tenant+'/settings',{auto_approve_users:false},200,'PATCH')
-  const older = await cmd(waitingMember,join)
+  const older = await afterLockedChange(
+    () => admin.query('update public.tenant_settings set auto_approve_users=false where tenant_id=$1', [tenant]),
+    () => cmd(waitingMember, join),
+  )
+  assert.equal(older.outcome, 'pending')
   const previousRevision = (await review(waitingMember,waitingMember.id)).revision
   async function waitForBlockedCommand(blocker, deadline, message) {
     while (Date.now() < deadline) {
@@ -371,7 +397,18 @@ try {
     () => cmd(approvedApplicant, { kind: 'withdraw', requestId: pendingApproval.requestId }, 409))
   assert.equal(approval.outcome, 'community_approved')
   assert.equal(staleWithdrawal.code, 'stale_state')
-  assert.equal((await review(approvedApplicant, approvedApplicant.id)).standing, 'approved')
+  const approvedReview = await review(approvedApplicant, approvedApplicant.id)
+  assert.equal(approvedReview.standing, 'approved')
+
+  await cmd(owner, { kind: 'remove', target: approvedApplicant.id, revision: approvedReview.revision })
+  const initialReturn = await cmd(approvedApplicant, { kind: 'reactivate' })
+  const [withdrawnReturn, replacementReturn] = await raceEntryRequestCommands(initialReturn.requestId,
+    () => cmd(approvedApplicant, { kind: 'withdraw', requestId: initialReturn.requestId }),
+    () => cmd(approvedApplicant, { kind: 'reactivate' }))
+  assert.equal(withdrawnReturn.outcome, 'community_reactivation_withdrawn')
+  assert.equal(replacementReturn.outcome, 'review_requested')
+  assert.notEqual(replacementReturn.requestId, initialReturn.requestId)
+  assert.equal((await readOwnCommunityEntryRequest(approvedApplicant)).request.request_id, replacementReturn.requestId)
 
   const preview = await review(other,member.id)
   await afterLockedChange(()=>admin.query('update public.tenant_staff_assignments set can_discipline_users=false where tenant_id=$1 and user_id=$2',[tenant,other.id]),

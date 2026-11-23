@@ -4,6 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
+import factLoaderBoundary from './server/scripts/eslint/fact-loader-boundary.mjs'
 
 export default defineConfig([
   globalIgnores(['**/dist/**']),
@@ -16,6 +17,14 @@ export default defineConfig([
     languageOptions: {
       globals: globals.node,
     },
+  },
+  {
+    files: ['server/src/features/**/policies.ts'],
+    languageOptions: {
+      parserOptions: { project: './server/tsconfig.json', tsconfigRootDir: import.meta.dirname },
+    },
+    plugins: { policy: { rules: { 'fact-loader-boundary': factLoaderBoundary } } },
+    rules: { 'policy/fact-loader-boundary': 'error' },
   },
   {
     files: ['client/**/*.{ts,tsx}'],

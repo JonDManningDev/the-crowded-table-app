@@ -122,6 +122,49 @@ test('real local operations retry with fresh authorization and one committed out
     await command(owner, { kind: 'permissions', target: manager.id, permissions: { can_manage_settings: true } })
     await settings({ auto_approve_users: false })
 
+    await t.test('unrestricted reactivation saves one submission and restricted reactivation reads requests after locking', async () => {
+      const applicant = await user()
+      const { requestId } = await command(applicant, join)
+      await command(applicant, { kind: 'withdraw', requestId })
+      const noFault = { match: /never/, codes: [] }
+      const reactivate = () => faulted(applicant, path + '/commands', { kind: 'reactivate' }, noFault)
+      const review = () => request(controlApp, owner, path + '/accounts/' + applicant.id + '/review')
+
+      const unrestricted = await reactivate()
+      assert.equal(unrestricted.value.outcome, 'pending')
+      assert.equal(unrestricted.queries.length, 9)
+      await command(owner, { kind: 'approve', requestId: unrestricted.value.requestId, revision: (await review()).revision })
+      await command(owner, { kind: 'remove', target: applicant.id, revision: (await review()).revision })
+
+      const restricted = await reactivate()
+      assert.equal(restricted.value.outcome, 'review_requested')
+      assert.equal(restricted.queries.length, 11)
+      const accountLock = restricted.queries.findIndex(({ text }) => text.includes('from "community_accounts"') && text.includes('for update'))
+      const requestRead = restricted.queries.findIndex(({ text }) => text.startsWith('select') && text.includes('from "app_private"."community_account_requests"'))
+      assert.ok(accountLock >= 0 && accountLock < requestRead)
+      const repeated = await reactivate()
+      assert.deepEqual(repeated.value, restricted.value)
+      assert.equal(repeated.queries.length, 6)
+    })
+
+    await t.test('staff grant denies before querying facts for the next authorization stage', async () => {
+      const noFault = { match: /never/, codes: [] }
+      const locksTargetAccount = ({ text }) => text.includes('from "community_accounts"') && text.includes('for update')
+      const locksTargetAuth = ({ text }) => text.includes('app_private.auth_identity_eligible')
+
+      const denied = await faulted(manager, path + '/commands', { kind: 'grant', target: owner.id }, noFault, 403)
+      assert.equal(denied.value.code, 'forbidden')
+      assert.equal(denied.queries.some(locksTargetAccount), false)
+      assert.equal(denied.queries.some(locksTargetAuth), false)
+
+      const stale = await faulted(owner, path + '/commands', { kind: 'grant', target: manager.id }, noFault, 409)
+      assert.equal(stale.value.code, 'stale_state')
+      assert.equal(stale.queries.some(locksTargetAccount), true)
+      assert.equal(stale.queries.some(locksTargetAuth), false)
+      assert.deepEqual(await events(denied.operation), [])
+      assert.deepEqual(await events(stale.operation), [])
+    })
+
     await t.test('configuration reads use four submissions and a genuine details write uses eight', async () => {
       const noFault = { match: /never/, codes: [] }
       for (const operation of ['details', 'settings', 'copy']) {
@@ -145,6 +188,23 @@ test('real local operations retry with fresh authorization and one committed out
       const invalid = await faulted(owner, path + '/history?cursor=garbage', undefined, noFault, 400, 'GET')
       assert.equal(invalid.value.code, 'invalid_cursor')
       assert.equal(invalid.queries.length, 3)
+    })
+
+    await t.test('join saves a database submission for new applicants and keeps the repeated join count', async () => {
+      const pendingApplicant = await user(), automaticApplicant = await user()
+      const noFault = { match: /never/, codes: [] }
+      const pending = await faulted(pendingApplicant, path + '/commands', join, noFault)
+      assert.equal(pending.value.outcome, 'pending')
+      assert.ok(pending.value.requestId)
+      const repeated = await faulted(pendingApplicant, path + '/commands', join, noFault)
+      assert.deepEqual(repeated.value, { outcome: 'already_applied', tenantId: tenant })
+
+      await settings({ auto_approve_users: true })
+      try {
+        const automatic = await faulted(automaticApplicant, path + '/commands', join, noFault)
+        assert.deepEqual(automatic.value, { outcome: 'approved', tenantId: tenant })
+        assert.deepEqual([pending.queries.length, automatic.queries.length, repeated.queries.length], [12, 11, 5])
+      } finally { await settings({ auto_approve_users: false }) }
     })
 
     await t.test('two failed join attempts roll back accounts, requests and event/categories before one success', async () => {

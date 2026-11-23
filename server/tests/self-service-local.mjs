@@ -8,17 +8,18 @@ import { sql } from 'kysely'
 import { withEligibleActorTransaction, connectDatabase } from '../src/database.ts'
 import { ownCommunityProfile, ownCommunityPreferences } from '../src/features/communities/service.ts'
 import { readOwnGlobalProfile, saveGlobalProfile } from '../src/features/user-accounts/service.ts'
-import { deactivateOwnCommunityAccountInTransaction } from '../src/features/communities/service.ts'
 import { buildApi } from '../src/app.ts'
 import { verifyBearer } from '../src/token-verifier.ts'
 import { localStack } from '../../supabase/tests/local-stack.mjs'
+import { holdCommunityCommandBeforeCommit } from './helpers/community-command-race.mjs'
 
 const local = localStack()
 const endpoint = new URL(process.env.DATABASE_URL)
 assert.equal(endpoint.host, new URL(local.DB_URL).host)
 assert.equal(endpoint.pathname, '/postgres')
 const db = connectDatabase(endpoint.href)
-const app = buildApi({ db, verify: verifyBearer(local.API_URL, local.ANON_KEY, local.issuer), cursors: directoryCursors(randomBytes(32).toString('hex')), cleanup: () => db.destroy() })
+const verify = verifyBearer(local.API_URL, local.ANON_KEY, local.issuer)
+const app = buildApi({ db, verify, cursors: directoryCursors(randomBytes(32).toString('hex')), cleanup: () => db.destroy() })
 const admin = new pg.Client({ connectionString: local.DB_URL })
 const authOptions = { auth: { persistSession: false, autoRefreshToken: false } }
 const authAdmin = createClient(local.API_URL, local.SERVICE_ROLE_KEY, authOptions).auth.admin
@@ -289,10 +290,18 @@ try {
   await deactivate
   assert.equal((await prefs(member)).show_global_profile,false)
   await command(member,{kind:'reactivate'})
-  const inactive=await held(member,tx=>deactivateOwnCommunityAccountInTransaction({ tx, actor: member.id, tenant }))
-  const enable=prefs(member,{show_global_profile:true},404)
-  enable.catch(()=>{})
-  try { await blocked(inactive.pid) } finally { inactive.release() }
+  const inactive = holdCommunityCommandBeforeCommit({ endpoint: endpoint.href, verify, tenant, actor: member,
+    command: { kind: 'deactivate' }, expectedOutcome: 'community_deactivated' })
+  let enable
+  try {
+    const { pid } = await inactive.beforeCommit
+    enable = prefs(member, { show_global_profile: true }, 404)
+    enable.catch(() => {})
+    await blocked(pid)
+  } finally {
+    inactive.release()
+    await Promise.allSettled([inactive.done, enable])
+  }
   await inactive.done
   await enable
   assert.equal((await prefs(member)).show_global_profile,false)

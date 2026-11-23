@@ -3,10 +3,11 @@ import { randomUUID, randomBytes } from 'node:crypto'
 import pg from 'pg'
 import { Kysely, PostgresDialect, PostgresQueryCompiler, sql } from 'kysely'
 import { withEligibleActorTransaction } from '../../src/database.ts'
-import { archiveCommunityInTransaction, deactivateOwnCommunityAccountInTransaction, updateCommunityStaffPermissionsInTransaction, ownCommunityPreferences, configurationSettings } from '../../src/features/communities/service.ts'
+import { archiveCommunityInTransaction, updateCommunityStaffPermissionsInTransaction, ownCommunityPreferences, configurationSettings } from '../../src/features/communities/service.ts'
 import { buildApi } from '../../src/app.ts'
 import { verifyBearer } from '../../src/token-verifier.ts'
 import { directoryCursors } from '../../src/directory-cursors.ts'
+import { holdCommunityCommandBeforeCommit } from './community-command-race.mjs'
 
 // Fault injection remains at the real pg boundary, never in production services.
 class RetryPool extends pg.Pool {
@@ -58,6 +59,7 @@ export function observeRootQuery(database) {
 
 export async function focusedPolicyChecks({ db, endpoint, owner, member, other, tenant, slug, http, anonKey, projectUrl, nextRootQuery }) {
   const races = []
+  const verify = verifyBearer(projectUrl, anonKey)
   const path = '/api/communities/' + tenant
   const command = (actor, body, status = 200) => http(actor, path + '/commands', 'POST', body, status)
   const settings = (actor, body, status = 200) => http(actor, path + '/settings', 'PATCH', body, status)
@@ -67,17 +69,22 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   const transaction = (actor, work, options) => withEligibleActorTransaction(db, { actorId: actor.id, requestId: randomUUID() }, work, options)
 
   // A held service operation uses the same locks and actual runtime as HTTP.
-  async function race(actor, work, compete, { root = /from (?:public\.)?tenants\b[\s\S]*for no key update/, initialTenantId } = {}) {
+  function race(actor, work, compete, { root, initialTenantId } = {}) {
     const { promise: started, resolve: ready } = Promise.withResolvers()
     const { promise: gate, resolve: release } = Promise.withResolvers()
     const held = transaction(actor, async tx => {
       await work(tx)
-      ready((await sql`select pg_backend_pid() as pid`.execute(tx)).rows[0].pid)
+      ready((await sql`select pg_backend_pid() as pid`.execute(tx)).rows[0])
       await gate
     }, initialTenantId ? { initialTenantId } : undefined)
+    const beforeCommit = Promise.race([started, held.then(() => { throw Error('holder exited before barrier') })])
+    return observeRace({ beforeCommit, release, done: held }, compete, root)
+  }
+
+  async function observeRace({ beforeCommit, release, done: held }, compete, root = /from (?:public\.)?tenants\b[\s\S]*for no key update/) {
     let arrivalTimer, waiting
     try {
-      const pid = await Promise.race([started, held.then(() => { throw Error('holder exited before barrier') })])
+      const { pid } = await beforeCommit
       const reachingRoot = nextRootQuery(root)
       const requestStarted = Date.now()
       waiting = compete()
@@ -104,12 +111,14 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   const profile = await http(other, '/api/me/profile', 'PUT', { display_name: '  Hosted other  ', bio: '  Profile  ' })
   assert.equal(profile.profile.display_name, 'Hosted other'); assert.equal(profile.profile.bio, 'Profile')
   await http(member, path + '/accounts/' + other.id + '/permissions', 'PATCH', { can_post_public_events: true }, 403)
+  const accountRoot = /from (?:public\.)?community_accounts\b[\s\S]*for update/
   await race(other, tx => ownCommunityPreferences(tx, other.id, tenant, { show_global_profile: true }),
-    () => command(other, { kind: 'deactivate' }), { root: /from (?:public\.)?community_accounts\b[\s\S]*for update/, initialTenantId: tenant })
+    () => command(other, { kind: 'deactivate' }), { root: accountRoot, initialTenantId: tenant })
   assert.equal((await preferences(other)).show_global_profile, false)
   await command(other, { kind: 'reactivate' })
-  await race(other, tx => deactivateOwnCommunityAccountInTransaction({ tx, actor: other.id, tenant }),
-    () => preferences(other, { show_global_profile: true }, 404), { root: /from (?:public\.)?community_accounts\b[\s\S]*for update/, initialTenantId: tenant })
+  await observeRace(holdCommunityCommandBeforeCommit({ endpoint, verify, tenant, actor: other,
+    command: { kind: 'deactivate' }, expectedOutcome: 'community_deactivated' }),
+    () => preferences(other, { show_global_profile: true }, 404), accountRoot)
   await command(other, { kind: 'reactivate' })
   console.log('PASS both hosted sharing/deactivation lock orders')
 
@@ -152,7 +161,7 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
 
   const pool = new RetryPool({ connectionString: endpoint, max: 1, statement_timeout: 5000, lock_timeout: 2000 })
   const retryDb = new Kysely({ dialect: new PostgresDialect({ pool }) })
-  const app = buildApi({ db: retryDb, verify: verifyBearer(projectUrl, anonKey), cursors: directoryCursors(randomBytes(32).toString('hex')), cleanup: () => retryDb.destroy() })
+  const app = buildApi({ db: retryDb, verify, cursors: directoryCursors(randomBytes(32).toString('hex')), cleanup: () => retryDb.destroy() })
   async function faulted(actor, payload, fault, expected) {
     pool.fault = fault; pool.attempts = 0
     try {
