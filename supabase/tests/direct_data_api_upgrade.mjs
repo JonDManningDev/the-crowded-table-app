@@ -318,7 +318,7 @@ try {
     {class:'pg_attrdef',type:'a',column:'allow_public_activity_visibility'},
     {class:'pg_attrdef',type:'a',column:'allow_public_chat_visibility'},
   ], 'only the two column defaults depend on the retired settings');
-  apply(...files.filter(file => file >= '20261118000100'));
+  apply(...files.filter(file => file >= '20261118000100' && file < '20261130000100'));
   assert.deepEqual(applicationSnapshot(), settingsSnapshot,
     'retirement preserves every retained application value, audit event/category and attribution');
   assert.equal(settingsRetirementMetadata(), settingsMetadata,
@@ -326,6 +326,30 @@ try {
   assert.equal(sql(`select count(*) from information_schema.columns where table_schema='public' and table_name='tenant_settings'
     and column_name in ('allow_public_chat_visibility','allow_public_activity_visibility')`), '0');
   console.log('PASS populated visibility-settings retirement preserves retained rows/history and exact retained schema/runtime dependencies');
+  const auditSnapshot = applicationSnapshot();
+  const originalEvents = JSON.parse(auditSnapshot['public.tenant_admin_actions']);
+  const originalCategories = JSON.parse(auditSnapshot['app_private.tenant_admin_action_categories']);
+  const expectedCategories = event => {
+    const categories = originalCategories.filter(row => row.action_id === event.id).map(row => row.category).sort();
+    if (categories.length) return categories;
+    if (['tenants.insert','tenants.delete','tenants.archive','tenants.restore'].includes(event.action)) return ['community_lifecycle'];
+    assert.match(event.action,/^(tenants\.update|tenant_settings\.|tenant_website_content_overrides\.)/);
+    return ['community_configuration'];
+  };
+  apply(...files.filter(file => file >= '20261130000100'));
+  const afterAudit = applicationSnapshot();
+  const migratedEvents = JSON.parse(afterAudit['public.tenant_admin_actions']);
+  assert.equal(migratedEvents.length,originalEvents.length);
+  for(const event of originalEvents) {
+    const migrated = migratedEvents.find(row => row.id===event.id);
+    assert.deepEqual(migrated,{...event,categories:expectedCategories(event)});
+  }
+  delete auditSnapshot['app_private.tenant_admin_action_categories'];
+  delete auditSnapshot['public.tenant_admin_actions'];
+  delete afterAudit['public.tenant_admin_actions'];
+  assert.deepEqual(afterAudit,auditSnapshot,'audit categorization preserves all other application data');
+  assert.equal(sql("select to_regclass('app_private.tenant_admin_action_categories') is null"),'t');
+  console.log('PASS populated audit category upgrade preserves every historic event and category audience');
   assert.equal(sql(`select jsonb_agg(to_jsonb(p) order by tenant_id,user_id) from public.community_account_profiles p`),
     profileSnapshot, 'later policy migrations preserve existing profile bytes and attribution');
   assert.equal(sql(`select bio='  Original bio  ' from public.community_account_profiles where tenant_id='${tenant}' and user_id='${owner}'`), 't');

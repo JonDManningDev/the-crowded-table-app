@@ -158,7 +158,6 @@ try {
       const ids=users.map(id=>{assert.match(id,/^[0-9a-f-]{36}$/);return "'"+id+"'"}).join(',')
       const tenantIds=tenants.length?tenants.map(id=>"'"+id+"'").join(','):"'00000000-0000-0000-0000-000000000000'"
       try { query(`begin;set local session_replication_role=replica;
-        delete from app_private.tenant_admin_action_categories where action_id in(select id from public.tenant_admin_actions where tenant_id in (${tenantIds}));
         delete from app_private.community_account_requests where tenant_id in (${tenantIds});
         ${['community_account_permissions','community_account_preferences','tenant_admin_actions','tenant_website_content_overrides','community_account_profiles','community_accounts','tenant_staff_assignments','tenant_settings'].map(t=>`delete from public.${t} where tenant_id in (${tenantIds});`).join('\n')}
         delete from public.tenants where id in (${tenantIds});

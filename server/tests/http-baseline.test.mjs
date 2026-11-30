@@ -176,8 +176,7 @@ test('malformed JSON and byte limits preserve authentication precedence and comm
     payload: body.padEnd(8193, ' ') }), 413, 'invalid_request')
   errorResponse(h, await h.app.inject({ method: 'PUT', url: '/api/me/preferences', headers: { 'content-type': 'application/json' },
     payload: body.padEnd(8193, ' ') }), 401, 'unauthenticated')
-  h.eligible([{ user_id: actorId }], [], [], [], [{ id: targetId }], [{ id: targetId }],
-    [], [], [], [], [], [{ id: targetId }], [], [{ id: targetId }], [])
+  h.eligible([{ user_id: actorId }], [], [], [], [], [], [], [], [], [])
   const created = await h.app.inject({ method: 'POST', url: '/api/communities', headers,
     payload: JSON.stringify({ ...createInput, name: '  Test community  ', region: '  ', city: '  Test city  ',
       profile: { displayName: '  Test owner  ', bio: '  ' } }).padEnd(32768, ' ') })

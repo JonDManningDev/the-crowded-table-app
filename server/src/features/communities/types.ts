@@ -1,6 +1,7 @@
 import type { Transaction } from 'kysely'
 import type { AppDatabase } from '../../database.ts'
 import type { DB } from '../../database.types.ts'
+import type { AuditCategory, AuditService } from '../../audit-service.ts'
 import type { DirectoryCursors } from '../../directory-cursors.ts'
 import type { createCommunityService } from './service.ts'
 
@@ -114,7 +115,7 @@ export type Records = { staff: StaffRecord; participant: ParticipantPermissions 
 export type ParticipantPermissionInput = { can_post_public_events: boolean }
 
 // Audit history
-export type HistoryCategory = 'community_account' | 'staff_account'
+export type HistoryCategory = AuditCategory
 export type HistoryQuery = {
   target?: string
   category?: HistoryCategory
@@ -141,7 +142,7 @@ export type Position = { time: string; id: string }
 // Internal helpers
 export type Tx = Transaction<DB>
 export type TenantParams = { tenantId: string }
-export interface CommunityDependencies { db: AppDatabase; cursors: DirectoryCursors }
+export interface CommunityDependencies { db: AppDatabase; cursors: DirectoryCursors; audit: AuditService }
 export type CommunityService = ReturnType<typeof createCommunityService>
 export type PublicCommunityOperations = Pick<CommunityService, "getCommunityStandingReference" | "readCommunityLanding" | "getPublicCommunityDirectory">
 export type ProtectedCommunityOperations = Pick<CommunityService,

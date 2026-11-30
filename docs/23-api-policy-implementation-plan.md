@@ -40,7 +40,8 @@ Apply the accepted boundary to the currently persisted accounts/communities foun
 | Feature `json-schema.ts` | Existing TypeBox transport validation/serialization. |
 | Feature `types.ts` | Operation input/result contracts, service dependencies and associated constants. |
 | Feature `policies.ts` | Named action fact loaders and their fact-gathering SQL, pure decisions, denial requirements and associated fact/decision types. |
-| Feature `service.ts` | Result-query SQL with inline audience conditions, transaction/lock coordination, policy invocation, mutations, workflow effects and semantic audit creation. |
+| Feature `service.ts` | Result-query SQL with inline audience conditions, transaction/lock coordination, policy invocation, mutations, workflow effects and explicit semantic audit event/category selection. |
+| Shared audit service | Transaction-local event batches and synchronous persistence immediately before commit, under [ADR 0002](adr/0002-transactional-audit-batching.md). |
 | Shared auth/database infrastructure | Verified identity, connection lifecycle, transaction context/eligibility and bounded whole-transaction retry. |
 | PostgreSQL | Authoritative storage, constraints, G-02 archive RLS, protected Auth access, trusted metadata and append-only audit protection. |
 
@@ -124,7 +125,7 @@ Retained functions are not a blanket endorsement of their current bodies or gran
 
 The accepted API semantic audit decision in ADR 0001 supersedes the earlier independent database semantic-event completeness requirement. The API derives actual before/after values under the mutation locks, selects action/category/reason, writes the event/categories in the same transaction, and emits no duplicate event on a successful no-op/replay. PostgreSQL supplies trusted provenance, validates stored structure/references and prevents later alteration. It does not prove semantic completeness or correspondence for a defective trusted writer.
 
-Community lifecycle operations call the audit writer directly within their transaction. Mutation helpers perform their writes, and pure helpers may build audit details. The operation selects the event and records it separately from the mutation.
+Community lifecycle operations select explicit events and categories within their transaction, deriving details from the same locked facts as the mutation. The shared audit service collects those events in a fresh transaction-local batch and persists them in one submission before commit. The embedded non-empty category set replaces the former category relation under [document 30](30-audit-recording-latency-design.md). The event and mutation retain atomic rollback and the complete history is visible at commit.
 
 Preserve existing action identifiers, details shapes, audiences and historical rows. Field allowlists, JSON value types, identifiers and reference validity can remain structural constraints. Whether an operation needs a reason, which history categories apply and which action represents a transition belong to API semantics. Check every current validator clause against that distinction. Keep audit-read audience predicates before pagination and apply independent authorization when following event links.
 

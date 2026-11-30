@@ -1,5 +1,7 @@
-import { connectDatabase, withEligibleActorTransaction } from '../../server/src/database.ts';
-import { configurationSettings, createCommunity, communityCommand } from '../../server/src/features/communities/service.ts';
+import { connectDatabase } from '../../server/src/database.ts';
+import { createCommunityService } from '../../server/src/features/communities/service.ts';
+import { createAuditService } from '../../server/src/audit-service.ts';
+import { directoryCursors } from '../../server/src/directory-cursors.ts';
 // Real Supabase SDK/PostgREST and concurrent SQL checks. Local Docker only.
 // Creates uniquely identified synthetic fixtures and removes only those fixtures.
 import assert from 'node:assert/strict';
@@ -48,22 +50,17 @@ const endpoint = new URL(process.env.DATABASE_URL);
 assert.equal(endpoint.host,new URL(config.DB_URL).host);
 assert.equal(endpoint.pathname,'/postgres');
 const db = connectDatabase(endpoint.href);
-const create = async (actor, name) => {
-  const result = await withEligibleActorTransaction(db,{actorId:actor,requestId:randomUUID()},tx => createCommunity(tx,actor,{
-    name: 'API fixture',slug: name,country:'HN',region:'',city:'',timezone:'UTC',profile:{displayName:'Owner',bio:null}}));
-  return result;
-};
-const command = async (actor, body) => {
-  const result = await withEligibleActorTransaction(db,{actorId:actor,requestId:randomUUID()},tx => communityCommand(tx,actor,tenant,body), { initialTenantId: tenant });
-  return result;
-};
+const communities = createCommunityService({db,cursors:directoryCursors('ab'.repeat(32)),audit:createAuditService(db)});
+const context = actorId => ({actorId,requestId:randomUUID()});
+const create = (actor, name) => communities.createCommunity(context(actor),{
+  name:'API fixture',slug:name,country:'HN',region:'',city:'',timezone:'UTC',profile:{displayName:'Owner',bio:null}});
 
 try {
   sql(`insert into auth.users(id,email,email_confirmed_at) values ${identities.map(id => `('${id}','${id}@example.test',${id === unverified ? 'null' : 'now()'})`).join(',')};`);
   tenant = (await create(owner,slug)).tenantId;
   secondTenant = (await create(other,slug+'-b')).tenantId;
-  const settings = await withEligibleActorTransaction(db,{actorId:owner,requestId:randomUUID()},tx=>configurationSettings(tx,owner,tenant,{auto_approve_users:true}), { initialTenantId: tenant });
-  for (const actor of [member,other]) await command(actor,{kind:'join',profile:{displayName:'Participant',bio:null}});
+  await communities.saveSettings(context(owner),{tenantId:tenant},{auto_approve_users:true});
+  for (const actor of [member,other]) await communities.joinCommunity(context(actor),tenant,{displayName:'Participant',bio:null});
   const a = client(owner), b = client(member), c = client(other), u = client(unverified);
 
   await denied(b.from('user_accounts').select('allow_direct_messages'), '42501');
@@ -90,7 +87,7 @@ try {
   await denied(a.from('tenant_staff_assignments').update({can_grant_staff:false}).eq('tenant_id',tenant),'42501');
   await denied(a.from('community_accounts').insert({tenant_id:tenant,user_id:unverified,standing:'approved'}),'42501');
   await denied(a.from('tenant_admin_candidates').select('*'),'PGRST205');
-  await command(owner,{kind:'archive',archived:true});
+  await communities.archiveCommunity(context(owner),tenant);
   await denied(b.from('community_accounts').select('*').eq('tenant_id',tenant),'42501');
   sql(`update auth.users set banned_until=now()+interval '1 day' where id='${member}';`);
   await denied(b.from('user_account_profiles').upsert({display_name:'Banned'}),'42501');
@@ -105,7 +102,6 @@ try {
   const ids = identities.map(id => `'${id}'`).join(',');
   const fixtureSlugs = `'${slug}','${slug}-b','${slug}-race'`;
   sql(`begin; set local session_replication_role=replica;
-    delete from app_private.tenant_admin_action_categories where action_id in (select id from public.tenant_admin_actions where tenant_id in (select id from public.tenants where slug in (${fixtureSlugs})));
     delete from app_private.community_account_requests where user_id in (${ids});
     delete from public.community_account_permissions where user_id in (${ids});
     delete from public.community_account_preferences where user_id in (${ids});

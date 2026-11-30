@@ -1,3 +1,4 @@
+import { withAuditBatch } from '../src/audit-service.ts'
 import { directoryCursors } from '../src/directory-cursors.ts'
 import assert from 'node:assert/strict'
 import { randomUUID, randomBytes } from 'node:crypto'
@@ -228,19 +229,19 @@ try {
   assert.deepEqual(repeated,changed)
   assert.deepEqual(await http(grant,path+'/accounts/'+grant.id+'/review'),priorReview,'permission writes preserve account revisions')
   await permissions(manager,randomUUID(),true,404)
-  const audit=(await admin.query("select a.*,array(select category from app_private.tenant_admin_action_categories c where c.action_id=a.id) categories from public.tenant_admin_actions a where a.tenant_id=$1 and a.action='community_permissions_changed'",[tenant])).rows
+  const audit=(await admin.query("select a.* from public.tenant_admin_actions a where a.tenant_id=$1 and a.action='community_permissions_changed'",[tenant])).rows
   assert.equal(audit.length,1);assert.deepEqual(audit[0].details,{before:false,after:true})
   assert.deepEqual(audit[0].categories,['community_account']);assert.equal(audit[0].created_by,manager.id)
   assert.equal(audit[0].target_user_id,grant.id);assert.equal(audit[0].reason,null);assert.ok(audit[0].operation_id)
   assert.equal((await http(grant,path+'/history?eventId='+audit[0].id)).rows.length,0)
   assert.equal((await http(manager,path+'/history?eventId='+audit[0].id)).rows.length,1)
   await assert.rejects(withEligibleActorTransaction(db, { actorId: manager.id, requestId: randomUUID() },async tx=>{
-    await setParticipantPermission(tx,manager.id,tenant,grant.id,false);throw Error('injected rollback')
+    await withAuditBatch(tx, events=>setParticipantPermission(tx,manager.id,tenant,grant.id,false, events));throw Error('injected rollback')
   }, { initialTenantId: tenant }),/injected rollback/)
   assert.deepEqual(await permissions(manager,grant.id),changed)
   assert.equal((await admin.query("select count(*)::int n from public.tenant_admin_actions where tenant_id=$1 and action='community_permissions_changed'",[tenant])).rows[0].n,1)
   await assert.rejects(withEligibleActorTransaction(db, { actorId: manager.id, requestId: randomUUID() },
-    tx => setParticipantPermission(tx, manager.id, tenant, grant.id, false), { initialTenantId: otherTenant }),
+    tx => withAuditBatch(tx, events=>setParticipantPermission(tx, manager.id, tenant, grant.id, false, events)), { initialTenantId: otherTenant }),
     error => error.statusCode === 404 && error.message === 'missing')
   assert.deepEqual(await permissions(manager, grant.id), changed,
     'the participant-permission helper must keep the transaction in its initial tenant')
@@ -259,8 +260,8 @@ try {
   }),error=>error.code==='42501')
   await assert.rejects(withEligibleActorTransaction(db, { actorId: manager.id, requestId: randomUUID() },async tx=>{
     await sql`select set_config('ct.tenant_id',${tenant},true)`.execute(tx)
-    await sql`insert into public.tenant_admin_actions(tenant_id,target_user_id,action,details,reason)
-      values(${tenant},${member.id},'community_permissions_changed','{"before":false,"after":true}', repeat('x',2001))`.execute(tx)
+    await sql`insert into public.tenant_admin_actions(tenant_id,target_user_id,action,details,reason,categories)
+      values(${tenant},${member.id},'community_permissions_changed','{"before":false,"after":true}', repeat('x',2001),array['community_account'])`.execute(tx)
   }),error=>error.code==='23514')
   for(const actor of [owner,grant,manager,member]) for(const relation of ['tenant_staff_assignments','community_account_permissions']) {
     assert.equal((await actor.client.from(relation).select('*')).error?.code,'42501')
@@ -382,14 +383,14 @@ try {
     const result=await operation;await response
     return result
   }
-  await admittedOperation(tx=>setParticipantPermission(tx,manager.id,tenant,member.id,false),
+  await admittedOperation(tx=>withAuditBatch(tx, events=>setParticipantPermission(tx,manager.id,tenant,member.id,false, events)),
     ()=>cmd(owner,{kind:'permissions',target:manager.id,permissions:{can_manage_community_permissions:false}}))
   assert.equal((await permissions(owner,member.id)).can_post_public_events,false)
   await permissions(manager,member.id,true,403)
   await cmd(owner,{kind:'permissions',target:manager.id,permissions:{can_manage_community_permissions:true}})
   const permissionEvents=async()=>(await admin.query("select details from public.tenant_admin_actions where tenant_id=$1 and target_user_id=$2 and action='community_permissions_changed' order by created_at,id",[tenant,member.id])).rows.map(row=>row.details)
   const beforeConcurrent=await permissionEvents()
-  const admitted=await admittedOperation(tx=>setParticipantPermission(tx,manager.id,tenant,member.id,true),
+  const admitted=await admittedOperation(tx=>withAuditBatch(tx, events=>setParticipantPermission(tx,manager.id,tenant,member.id,true, events)),
     ()=>permissions(manager,member.id,false))
   assert.equal(admitted.can_post_public_events,true)
   assert.equal((await permissions(owner,member.id)).can_post_public_events,false)
@@ -401,7 +402,6 @@ try {
   try {
     await admin.query('begin')
     await admin.query('set local session_replication_role=replica')
-    await admin.query('delete from app_private.tenant_admin_action_categories where action_id in (select id from public.tenant_admin_actions where tenant_id=any($1::uuid[]))',[tenants])
     await admin.query('delete from app_private.community_account_requests where tenant_id=any($1::uuid[])',[tenants])
     for (const table of ['community_account_permissions','community_account_preferences','tenant_admin_actions','tenant_website_content_overrides','community_account_profiles','community_accounts','tenant_staff_assignments','tenant_settings']) {
       await admin.query('delete from public.' + table + ' where tenant_id=any($1::uuid[])', [tenants])

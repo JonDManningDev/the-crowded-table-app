@@ -76,6 +76,12 @@ try {
   const secret='Private suspension '+randomUUID()
   await cmd(owner,{kind:'suspend',target:target.id,revision:(await review(target)).revision,reason:secret})
   const all=(await history(owner)).rows
+  assert.deepEqual(all.find(r=>r.action==='tenants.insert').categories,['community_lifecycle'])
+  assert.deepEqual(all.find(r=>r.action==='tenant_settings.insert').categories,['community_configuration'])
+  assert.deepEqual(all.find(r=>r.action==='tenant_settings.update').categories,['community_configuration'])
+  assert.ok((await history(owner,{category:'community_lifecycle'})).rows.every(r=>r.categories.includes('community_lifecycle')))
+  assert.deepEqual(await history(cr,{category:'community_configuration'}),empty)
+  assert.deepEqual(await history(sr,{category:'community_lifecycle'}),empty)
   const suspension=all.find(r=>r.action==='community_suspended')
   const linked=all.find(r=>r.action==='staff_revoked'&&r.operation_id===suspension.operation_id)
   assert.equal(suspension.reason,secret)
@@ -105,10 +111,9 @@ try {
 
   // Trusted setup simulates preserved legacy records, with equal microsecond times.
   const legacy=[]
-  for(const [action,categories] of [['tenant_staff_assignments.insert',['community_account','staff_account']],['tenant_staff_assignments.update',['staff_account']],['tenants.update',[]]]) {
+  for(const [action,categories] of [['tenant_staff_assignments.insert',['community_account','staff_account']],['tenant_staff_assignments.update',['staff_account']],['tenants.update',['community_configuration']]]) {
     const id=randomUUID(), operation=randomUUID()
-    await admin.query("insert into public.tenant_admin_actions(id,tenant_id,action,target_user_id,created_by,created_at,operation_id) values($1,$2,$3,$4,$5,'2020-01-02T03:04:05.123456Z',$6)",[id,tenant,action,target.id,owner.id,operation])
-    for(const category of categories) await admin.query('insert into app_private.tenant_admin_action_categories values($1,$2)',[id,category])
+    await admin.query("insert into public.tenant_admin_actions(id,tenant_id,action,target_user_id,created_by,created_at,operation_id,categories) values($1,$2,$3,$4,$5,'2020-01-02T03:04:05.123456Z',$6,$7)",[id,tenant,action,target.id,owner.id,operation,categories])
     legacy.push({id,action,categories,operation})
   }
   for(const event of legacy) {
@@ -162,12 +167,10 @@ try {
 
   // A larger timeline proves the default/max bounds and permits a different
   // page size after a cursor, without losing sub-millisecond ordering.
-  await admin.query(`with added as (
-    insert into public.tenant_admin_actions(tenant_id,action,target_user_id,created_by,created_at,operation_id)
+  await admin.query(`insert into public.tenant_admin_actions(tenant_id,action,target_user_id,created_by,created_at,operation_id,categories)
     select $1,'tenant_staff_assignments.update',$2,$3,
-      '2019-01-01T00:00:00.000001Z'::timestamptz+n*interval '1 microsecond',gen_random_uuid()
-    from generate_series(1,105) n returning id
-  ) insert into app_private.tenant_admin_action_categories select id,'staff_account' from added`,[tenant,target.id,owner.id])
+      '2019-01-01T00:00:00.000001Z'::timestamptz+n*interval '1 microsecond',gen_random_uuid(),array['staff_account']
+    from generate_series(1,105) n`,[tenant,target.id,owner.id])
   const defaultPage=await history(sr)
   assert.equal(defaultPage.rows.length,50)
   assert.ok(defaultPage.next)
@@ -195,13 +198,13 @@ try {
   assert.ok((await raw(owner)).some(r=>r.tenant_id===otherTenant))
   await assert.rejects(withEligibleActorTransaction(db, { actorId: owner.id, requestId: randomUUID() },async tx=>{
     await sql`select set_config('ct.tenant_id',${tenant},true)`.execute(tx)
-    await sql`insert into public.tenant_admin_actions(tenant_id,target_user_id,action,details)
+    await sql`insert into public.tenant_admin_actions(tenant_id,target_user_id,action,details,categories)
       values(${tenant},${target.id},'staff_revoked',
-        '{"before_status":"active","after_status":"revoked","report_evidence":"private"}'::jsonb)`.execute(tx)
+        '{"before_status":"active","after_status":"revoked","report_evidence":"private"}'::jsonb,array['staff_account'])`.execute(tx)
   }),error=>error.code==='23514')
   await db.transaction().execute(async tx=>{
     await sql`select set_config('request.jwt.claim.sub',${sr.id},true),set_config('ct.tenant_id',${tenant},true)`.execute(tx)
-    assert.equal((await sql`select * from app_private.tenant_admin_action_categories where action_id=${suspension.id}`.execute(tx)).rows.length,1)
+    assert.deepEqual((await sql`select categories from public.tenant_admin_actions where id=${suspension.id}`.execute(tx)).rows[0].categories,['community_account'])
     assert.equal((await sql`select to_regprocedure('app_private.can_read_account_action(uuid,uuid)') as retired`.execute(tx)).rows[0].retired,null)
   })
   // Storage guarantees are independent of API semantic correctness. These
@@ -214,31 +217,32 @@ try {
     sql`update public.tenant_admin_actions set reason='forged' where id=${suspension.id}`,
     sql`delete from public.tenant_admin_actions where id=${suspension.id}`,
     sql`truncate public.tenant_admin_actions`,
-    sql`update app_private.tenant_admin_action_categories set category='staff_account' where action_id=${suspension.id}`,
-    sql`delete from app_private.tenant_admin_action_categories where action_id=${suspension.id}`,
-    sql`truncate app_private.tenant_admin_action_categories`,
+    sql`update public.tenant_admin_actions set categories=array['staff_account'] where id=${suspension.id}`,
     sql`insert into public.tenant_admin_actions(tenant_id,action,created_by) values(${tenant},'tenants.update',${outsider.id})`,
-    sql`insert into app_private.tenant_admin_action_categories(action_id,category) values(${randomUUID()},'staff_account')`,
   ]) await assert.rejects(runtime(tx=>statement.execute(tx)),error=>error.code==='42501')
   for (const [statement,code] of [
-    [sql`insert into public.tenant_admin_actions(tenant_id,action,target_user_id,details)
-      values(${tenant},'staff_created',${randomUUID()},'{"after_status":"active"}'::jsonb)`,'23503'],
-    [sql`insert into public.tenant_admin_actions(tenant_id,action,details)
-      values(${tenant},'staff_created','{"after_status":true}'::jsonb)`,'23514'],
-    [sql`insert into public.tenant_admin_actions(tenant_id,action,details)
-      values(${tenant},'community_join_requested','{"request_id":"invalid"}'::jsonb)`,'22P02'],
-    [sql`insert into public.tenant_admin_actions(tenant_id,action) values(${tenant},'unknown.event')`,'23503'],
+    [sql`insert into public.tenant_admin_actions(tenant_id,action,target_user_id,details,categories)
+      values(${tenant},'staff_created',${randomUUID()},'{"after_status":"active"}'::jsonb,array['staff_account'])`,'23503'],
+    [sql`insert into public.tenant_admin_actions(tenant_id,action,details,categories)
+      values(${tenant},'staff_created','{"after_status":true}'::jsonb,array['staff_account'])`,'23514'],
+    [sql`insert into public.tenant_admin_actions(tenant_id,action,details,categories)
+      values(${tenant},'community_join_requested','{"request_id":"invalid"}'::jsonb,array['community_account'])`,'22P02'],
+    [sql`insert into public.tenant_admin_actions(tenant_id,action,categories) values(${tenant},'unknown.event',array['community_configuration'])`,'23503'],
+    [sql`insert into public.tenant_admin_actions(tenant_id,action) values(${tenant},'tenants.update')`,'23502'],
+    [sql`insert into public.tenant_admin_actions(tenant_id,action,categories) values(${tenant},'tenants.update',array[]::text[])`,'23514'],
+    [sql`insert into public.tenant_admin_actions(tenant_id,action,categories) values(${tenant},'tenants.update',array['unknown'])`,'23514'],
+    [sql`insert into public.tenant_admin_actions(tenant_id,action,categories) values(${tenant},'tenants.update',array['staff_account','staff_account'])`,'23514'],
+    [sql`insert into public.tenant_admin_actions(tenant_id,action,categories) values(${tenant},'tenants.update',array['staff_account',null])`,'23514'],
   ]) await assert.rejects(runtime(tx=>statement.execute(tx)),error=>error.code===code)
   await assert.rejects(runtime(async tx=>{
     // A structurally valid but semantically wrong reason/category is possible
     // for a defective trusted writer. PostgreSQL does not certify semantics.
-    const row=(await sql`insert into public.tenant_admin_actions(tenant_id,action,reason)
-      values(${tenant},'tenants.update','Runtime semantic probe') returning id,created_by,operation_id`.execute(tx)).rows[0]
+    const row=(await sql`insert into public.tenant_admin_actions(tenant_id,action,reason,categories)
+      values(${tenant},'tenants.update','Runtime semantic probe',array['staff_account']) returning id,created_by,operation_id,categories`.execute(tx)).rows[0]
     assert.equal(row.created_by,owner.id);assert.ok(row.operation_id)
-    assert.equal((await sql`select * from app_private.tenant_admin_action_categories where action_id=${row.id}`.execute(tx)).rows.length,0)
-    await sql`insert into app_private.tenant_admin_action_categories values(${row.id},'staff_account')`.execute(tx)
+    assert.deepEqual(row.categories,['staff_account'])
     await sql`select set_config('ct.tenant_id',${otherTenant},true)`.execute(tx)
-    await assert.rejects(sql`insert into app_private.tenant_admin_action_categories values(${row.id},'community_account')`.execute(tx),error=>error.code==='42501')
+    await assert.rejects(sql`insert into public.tenant_admin_actions(tenant_id,action,categories) values(${tenant},'tenants.update',array['community_configuration'])`.execute(tx),error=>error.code==='42501')
     throw Error('rollback storage probe')
   }),/rollback storage probe/)
   for(const viewer of [owner,sr,cr]) {
@@ -376,7 +380,6 @@ try {
   try {
     await admin.query('begin')
     await admin.query('set local session_replication_role=replica')
-    await admin.query('delete from app_private.tenant_admin_action_categories where action_id in (select id from public.tenant_admin_actions where tenant_id=any($1::uuid[]))',[tenants])
     await admin.query('delete from app_private.community_account_requests where tenant_id=any($1::uuid[])',[tenants])
     for (const table of ['community_account_permissions','community_account_preferences','tenant_admin_actions','community_account_profiles','community_accounts','tenant_staff_assignments','tenant_settings']) {
       await admin.query('delete from public.' + table + ' where tenant_id=any($1::uuid[])', [tenants])

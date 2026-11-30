@@ -16,7 +16,7 @@ test('checkpoint metadata matches the reviewed local catalog and data snapshots 
       assert.deepEqual(normalizedCatalog(actual[key]), normalizedCatalog(expected[key]), key)
     }
     const first = await applicationSnapshot(query)
-    assert.equal(first.length, 16)
+    assert.equal(first.length, 15)
     assert.ok(first.every(row => Number.isInteger(row.rows) && /^[0-9a-f]{32}$/.test(row.checksum)))
     assert.deepEqual(await applicationSnapshot(query), first)
   } finally { await db.end() }

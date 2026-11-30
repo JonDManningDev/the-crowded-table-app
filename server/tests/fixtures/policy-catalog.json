@@ -17,13 +17,6 @@
         "delete": true
       },
       {
-        "relation": "app_private.tenant_admin_action_categories",
-        "select": "{action_id,category}",
-        "insert": "{action_id,category}",
-        "update": "{}",
-        "delete": false
-      },
-      {
         "relation": "public.community_account_permissions",
         "select": "{can_post_public_events,created_at,created_by,tenant_id,updated_at,updated_by,user_id}",
         "insert": "{tenant_id,user_id}",
@@ -60,8 +53,8 @@
       },
       {
         "relation": "public.tenant_admin_actions",
-        "select": "{action,content_key,created_at,created_by,details,id,operation_id,reason,target_user_id,tenant_id}",
-        "insert": "{action,content_key,details,reason,target_user_id,tenant_id}",
+        "select": "{action,categories,content_key,created_at,created_by,details,id,operation_id,reason,target_user_id,tenant_id}",
+        "insert": "{action,categories,content_key,details,reason,target_user_id,tenant_id}",
         "update": "{}",
         "delete": false
       },
@@ -267,12 +260,6 @@
     },
     {
       "relation": "app_private.community_account_requests",
-      "relkind": "r",
-      "owner": "postgres",
-      "rls": true
-    },
-    {
-      "relation": "app_private.tenant_admin_action_categories",
       "relkind": "r",
       "owner": "postgres",
       "rls": true
@@ -761,26 +748,6 @@
       "with_check": "(tenant_id = app_private.command_scope())"
     },
     {
-      "schemaname": "app_private",
-      "tablename": "tenant_admin_action_categories",
-      "policyname": "api_runtime_read",
-      "permissive": "PERMISSIVE",
-      "roles": "{ct_api}",
-      "cmd": "SELECT",
-      "qual": "true",
-      "with_check": null
-    },
-    {
-      "schemaname": "app_private",
-      "tablename": "tenant_admin_action_categories",
-      "policyname": "category_scope_insert",
-      "permissive": "PERMISSIVE",
-      "roles": "{ct_api}",
-      "cmd": "INSERT",
-      "qual": null,
-      "with_check": "(EXISTS ( SELECT\n   FROM tenant_admin_actions a\n  WHERE ((a.id = tenant_admin_action_categories.action_id) AND (a.tenant_id = app_private.command_scope()))))"
-    },
-    {
       "schemaname": "public",
       "tablename": "community_account_permissions",
       "policyname": "api_runtime_read",
@@ -1232,12 +1199,6 @@
     }
   ],
   "triggers": [
-    {
-      "relation": "app_private.tenant_admin_action_categories",
-      "tgname": "immutable_category",
-      "function": "app_private.reject_audit_mutation()",
-      "definition": "CREATE TRIGGER immutable_category BEFORE DELETE OR UPDATE ON app_private.tenant_admin_action_categories FOR EACH ROW EXECUTE FUNCTION app_private.reject_audit_mutation()"
-    },
     {
       "relation": "auth.users",
       "tgname": "crowded_table_user_created",
@@ -1763,11 +1724,6 @@
     },
     {
       "function": "app_private.command_scope()",
-      "dependent": "policy category_scope_insert on table app_private.tenant_admin_action_categories",
-      "deptype": "n"
-    },
-    {
-      "function": "app_private.command_scope()",
       "dependent": "policy command_create on table community_account_permissions",
       "deptype": "n"
     },
@@ -1989,11 +1945,6 @@
     {
       "function": "app_private.reject_audit_mutation()",
       "dependent": "trigger immutable_audit on table tenant_admin_actions",
-      "deptype": "n"
-    },
-    {
-      "function": "app_private.reject_audit_mutation()",
-      "dependent": "trigger immutable_category on table app_private.tenant_admin_action_categories",
       "deptype": "n"
     },
     {

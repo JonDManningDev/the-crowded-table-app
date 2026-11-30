@@ -100,7 +100,7 @@ try {
       assert.equal(rows.length>0,visible,relation+' independent archive fence')
     }
   }
-  // The actual runtime, including anonymous API work, may read all fifteen
+  // The actual runtime, including anonymous API work, may read all fourteen
   // already-granted relations without actor/public/profile/tenant selectors.
   await db.transaction().execute(async tx=>{
     await archiveFacts(tx,true)
@@ -112,8 +112,7 @@ try {
       sql`select blocker_user_id from public.user_account_blocks where blocker_user_id=${owner.id}`,
       sql`select id from app_private.community_account_requests where tenant_id=${tenant}`,
       sql`select id from public.tenant_admin_actions where tenant_id=${tenant}`,
-      sql`select category from app_private.tenant_admin_action_categories where action_id in
-        (select id from public.tenant_admin_actions where tenant_id=${tenant})`
+      sql`select categories from public.tenant_admin_actions where tenant_id=${tenant}`
     ]) assert.ok((await query.execute(tx)).rows.length,'granted runtime facts must be readable without context')
   })
   const mutationProbes=[
@@ -247,7 +246,6 @@ try {
     await admin.query('set local session_replication_role=replica')
     await admin.query('delete from public.user_account_blocks where blocker_user_id=any($1::uuid[]) or blocked_user_id=any($1::uuid[])',[users])
     await admin.query('delete from public.user_account_profiles where user_id=any($1::uuid[])',[users])
-    await admin.query('delete from app_private.tenant_admin_action_categories where action_id in (select id from public.tenant_admin_actions where tenant_id=any($1::uuid[]))',[tenants])
     await admin.query('delete from app_private.community_account_requests where tenant_id=any($1::uuid[])',[tenants])
     for (const table of ['community_account_permissions','community_account_preferences','tenant_admin_actions','tenant_website_content_overrides','community_account_profiles','community_accounts','tenant_staff_assignments','tenant_settings']) {
       await admin.query('delete from public.' + table + ' where tenant_id=any($1::uuid[])', [tenants])

@@ -37,11 +37,6 @@ export interface AppPrivateCommunityAccountRequests {
   user_id: string;
 }
 
-export interface AppPrivateTenantAdminActionCategories {
-  action_id: string;
-  category: string;
-}
-
 export interface CommunityAccountPermissions {
   can_post_public_events: Generated<boolean>;
   created_at: Generated<Timestamp>;
@@ -100,6 +95,7 @@ export interface CommunityStanding {
 
 export interface TenantAdminActions {
   action: string;
+  categories: string[];
   content_key: string | null;
   created_at: Generated<Timestamp>;
   created_by: string | null;
@@ -203,7 +199,6 @@ export interface UserAccounts {
 export interface DB {
   "app_private.account_action_types": AppPrivateAccountActionTypes;
   "app_private.community_account_requests": AppPrivateCommunityAccountRequests;
-  "app_private.tenant_admin_action_categories": AppPrivateTenantAdminActionCategories;
   community_account_permissions: CommunityAccountPermissions;
   community_account_preferences: CommunityAccountPreferences;
   community_account_profiles: CommunityAccountProfiles;

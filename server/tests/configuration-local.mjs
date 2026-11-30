@@ -1,3 +1,4 @@
+import { withAuditBatch } from '../src/audit-service.ts'
 import { directoryCursors } from '../src/directory-cursors.ts'
 import assert from 'node:assert/strict'
 import { randomUUID, randomBytes } from 'node:crypto'
@@ -76,7 +77,7 @@ try {
   assert.equal(new Set(creation.map(row=>row.operation_id)).size,1)
   assert.ok(creation.every(row=>row.created_by===owner.id&&row.reason===null))
   for(const row of creation.filter(row=>row.action.includes('.'))) {
-    assert.deepEqual(row.details,{});assert.deepEqual(row.categories,[]);assert.equal(row.target_user_id,null)
+    assert.deepEqual(row.details,{});assert.deepEqual(row.categories,[row.action==='tenants.insert'?'community_lifecycle':'community_configuration']);assert.equal(row.target_user_id,null)
   }
   // Canonical tenant storage rejects invalid values; only the API normalizes.
   await assert.rejects(withEligibleActorTransaction(db, { actorId: owner.id, requestId: randomUUID() },async tx=>{
@@ -224,15 +225,17 @@ try {
   const copyHistory=(await http(owner,path+'/history','GET')).rows.filter(row=>row.action.startsWith('tenant_website_content_overrides.'))
   assert.equal(copyHistory.length,8)
   for(const row of copyHistory) {
-    assert.deepEqual(row.details,{});assert.deepEqual(row.categories,[])
+    assert.deepEqual(row.details,{});assert.deepEqual(row.categories,['community_configuration'])
     assert.equal(row.target_user_id,null);assert.equal(row.created_by,editor.id);assert.equal(row.reason,null)
     assert.ok(row.content_key&&row.operation_id)
   }
   assert.deepEqual(await http(editor,path+'/history','GET'),{rows:[],next:null})
   await assert.rejects(withEligibleActorTransaction(db, { actorId: owner.id, requestId: randomUUID() },async tx=>{
-    await configurationDetails(tx,owner.id,tenant,{name:'Rollback'})
-    await configurationSettings(tx,owner.id,tenant,{pause_community_events:false})
-    await configurationCopy(tx,owner.id,tenant,{key:'community.hero.heading',text:'Rollback copy'})
+    await withAuditBatch(tx, async events=>{
+      await configurationDetails(tx,owner.id,tenant,{name:'Rollback'}, events)
+      await configurationSettings(tx,owner.id,tenant,{pause_community_events:false}, events)
+      await configurationCopy(tx,owner.id,tenant,{key:'community.hero.heading',text:'Rollback copy'}, events)
+    })
     throw Error('injected rollback')
   }, { initialTenantId: tenant }),/injected rollback/)
   assert.equal((await details(owner)).name,'Updated Community')
@@ -423,7 +426,7 @@ try {
   let release,ready
   const gate=new Promise(resolve=>{release=resolve}),started=new Promise(resolve=>{ready=resolve})
   const write=withEligibleActorTransaction(db, { actorId: settings.id, requestId: randomUUID() },async tx=>{
-    await configurationSettings(tx,settings.id,tenant,{pause_community_events:true})
+    await withAuditBatch(tx, events=>configurationSettings(tx,settings.id,tenant,{pause_community_events:true}, events))
     ready((await sql`select pg_backend_pid() as pid`.execute(tx)).rows[0].pid)
     await gate
   }, { initialTenantId: tenant })
@@ -463,12 +466,12 @@ try {
     return competing
   }
   await committedBefore(
-    tx=>configurationCopy(tx,owner.id,tenant,{key:'community.hero.heading',text:'Committed before archive'}),
+    tx=>withAuditBatch(tx, events=>configurationCopy(tx,owner.id,tenant,{key:'community.hero.heading',text:'Committed before archive'}, events)),
     ()=>cmd(owner,{kind:'archive',archived:true}), { initialTenantId: tenant })
   assert.equal((await copy(owner)).rows.find(r=>r.content_key==='community.hero.heading').text_value,'Committed before archive')
   await cmd(owner,{kind:'archive',archived:false})
   await committedBefore(
-    tx=>archiveCommunityInTransaction({ tx, actor: owner.id, tenant }),
+    tx=>withAuditBatch(tx, events=>archiveCommunityInTransaction({ tx, actor: owner.id, tenant, events })),
     ()=>copy(editor,'community.hero.heading','Stale pre-archive authority',403), { initialTenantId: tenant })
   assert.equal((await copy(owner)).rows.find(r=>r.content_key==='community.hero.heading').text_value,'Committed before archive')
   await cmd(owner,{kind:'archive',archived:false})
@@ -486,7 +489,7 @@ try {
       if(pids.length===2)allShared()
       await upgrades
     }
-    return configurationDetails(tx,owner.id,tenant,{city:'Natural deadlock '+index})
+    return withAuditBatch(tx, events=>configurationDetails(tx,owner.id,tenant,{city:'Natural deadlock '+index}, events))
   }, { initialTenantId: tenant }))
   contenders.forEach(p=>p.catch(()=>{}))
   let deadlockSettled=false
@@ -522,7 +525,7 @@ try {
       assert.equal((await sql`select current_setting('transaction_isolation') as level`.execute(tx)).rows[0].level,'repeatable read')
       await sql`select id from public.tenants where id=${tenant}`.execute(tx)
       if(serialAttempts===1){snapshotReady();await resume}
-      return configurationDetails(tx,owner.id,tenant,{city:'Natural serialization retry'})
+      return withAuditBatch(tx, events=>configurationDetails(tx,owner.id,tenant,{city:'Natural serialization retry'}, events))
     }, { initialTenantId: tenant })
     pending.catch(()=>{})
     await Promise.race([snapshot,pending])
@@ -558,7 +561,6 @@ try {
   try {
     await admin.query('begin')
     await admin.query('set local session_replication_role=replica')
-    await admin.query('delete from app_private.tenant_admin_action_categories where action_id in (select id from public.tenant_admin_actions where tenant_id=any($1::uuid[]))',[tenants])
     await admin.query('delete from app_private.community_account_requests where tenant_id=any($1::uuid[])',[tenants])
     for (const table of ['community_account_permissions','community_account_preferences','tenant_admin_actions','tenant_website_content_overrides','community_account_profiles','community_accounts','tenant_staff_assignments','tenant_settings']) {
       await admin.query('delete from public.' + table + ' where tenant_id=any($1::uuid[])', [tenants])

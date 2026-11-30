@@ -10,8 +10,7 @@ from unnest(array['public.create_tenant(text,text,text,text,text,text,boolean)',
 select ok(not has_any_column_privilege(r,t,'INSERT'),r||' cannot establish '||t)
 from unnest(array['anon','authenticated']) r cross join unnest(array['public.tenants','public.tenant_settings',
   'public.tenant_staff_assignments','public.community_accounts','public.community_account_profiles','public.community_account_preferences',
-  'public.community_account_permissions','app_private.community_account_requests','public.tenant_admin_actions',
-  'app_private.tenant_admin_action_categories']) t;
+  'public.community_account_permissions','app_private.community_account_requests','public.tenant_admin_actions']) t;
 select ok(not has_column_privilege(r,t,col,'UPDATE'),r||' cannot change '||t||'.'||col) from unnest(array['anon','authenticated']) r
 cross join (values ('public.tenants','operational_status'),('public.tenant_staff_assignments','status'),
   ('public.tenant_staff_assignments','can_grant_staff'),('public.community_accounts','standing'),('public.community_accounts','first_approved_at'),
@@ -24,7 +23,7 @@ select ok(not has_column_privilege('ct_api','public.tenant_staff_assignments','r
 select ok(not has_column_privilege('ct_api','public.community_accounts','first_approved_at','UPDATE'),'runtime cannot forge first approval');
 select ok((select relrowsecurity from pg_class where oid=t::regclass),'RLS on '||t) from unnest(array[
   'public.tenants','public.community_accounts','public.community_account_profiles','public.community_account_permissions',
-  'public.community_account_preferences','public.tenant_staff_assignments','app_private.community_account_requests','app_private.tenant_admin_action_categories']) t;
+  'public.community_account_preferences','public.tenant_staff_assignments','app_private.community_account_requests']) t;
 select ok(to_regprocedure('app_private.is_staff_candidate(uuid,uuid,boolean)') is null,'mixed staff candidate function retired');
 select ok(not has_function_privilege(r,'app_private.auth_identity_eligible(uuid,boolean)','EXECUTE'),r||' cannot probe private Auth eligibility')
 from unnest(array['anon','authenticated']) r;

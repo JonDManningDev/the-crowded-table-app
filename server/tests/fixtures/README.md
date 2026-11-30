@@ -1,5 +1,7 @@
 # Reviewed verification inputs
 
+The audit category migration `20261130000100` intentionally retires the category relation, its read/insert policies, immutable-category trigger and the two corresponding function dependencies. The runtime manifest adds only SELECT/INSERT on the embedded categories column; the HTTP baseline adds only the two new enum values to history query and response categories. The reviewed catalog was edited for these exact changes and matched the local database. Permanent event immutability, the seven archive fences and all other catalog/HTTP fixtures remain covered.
+
 The catalog now includes the reviewed policy-only migration `20261116000100`:
 15 permissive runtime read policies (including the unchanged standing reference),
 seven retained restrictive archive policies, and operation-specific mutation

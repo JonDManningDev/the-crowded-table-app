@@ -15,13 +15,6 @@
       "delete": true
     },
     {
-      "relation": "app_private.tenant_admin_action_categories",
-      "select": "{action_id,category}",
-      "insert": "{action_id,category}",
-      "update": "{}",
-      "delete": false
-    },
-    {
       "relation": "public.community_account_permissions",
       "select": "{can_post_public_events,created_at,created_by,tenant_id,updated_at,updated_by,user_id}",
       "insert": "{tenant_id,user_id}",
@@ -58,8 +51,8 @@
     },
     {
       "relation": "public.tenant_admin_actions",
-      "select": "{action,content_key,created_at,created_by,details,id,operation_id,reason,target_user_id,tenant_id}",
-      "insert": "{action,content_key,details,reason,target_user_id,tenant_id}",
+      "select": "{action,categories,content_key,created_at,created_by,details,id,operation_id,reason,target_user_id,tenant_id}",
+      "insert": "{action,categories,content_key,details,reason,target_user_id,tenant_id}",
       "update": "{}",
       "delete": false
     },

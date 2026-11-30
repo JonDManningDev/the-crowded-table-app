@@ -1,3 +1,4 @@
+import { withAuditBatch } from '../src/audit-service.ts'
 import { directoryCursors } from '../src/directory-cursors.ts'
 import assert from 'node:assert/strict'
 import { randomUUID, randomBytes } from 'node:crypto'
@@ -115,7 +116,7 @@ try {
   let state = await review(member, member.id)
   for (const options of [undefined, { initialTenantId: another }]) {
     await assert.rejects(withEligibleActorTransaction(db, { actorId: owner.id, requestId: randomUUID() },
-      tx => archiveCommunityInTransaction({ tx, actor: owner.id, tenant }), options), { code: '42501' })
+      tx => withAuditBatch(tx, events=>archiveCommunityInTransaction({ tx, actor: owner.id, tenant, events })), options), { code: '42501' })
   }
   assert.equal((await readOwnCommunityEntryRequest(member)).request.request_id, second.requestId)
   await cmd(other, { kind: 'approve', requestId: second.requestId, revision: state.revision }, 403)
@@ -154,7 +155,7 @@ try {
   await cmd(member, { kind: 'reactivate' }, 409)
   await cmd(owner, { kind: 'resume', target: member.id })
   const staffTransitions = await admin.query(`select a.action,a.details,a.reason,c.category
-    from public.tenant_admin_actions a join app_private.tenant_admin_action_categories c on c.action_id=a.id
+    from public.tenant_admin_actions a cross join lateral unnest(a.categories) c(category)
     where a.tenant_id=$1 and a.target_user_id=$2 and a.action in ('staff_paused','staff_resumed') order by a.action`, [tenant, member.id])
   assert.deepEqual(staffTransitions.rows, [
     { action: 'staff_paused', details: { before_status: 'active', after_status: 'paused' }, reason: null, category: 'staff_account' },
@@ -163,7 +164,7 @@ try {
   state = await review(owner, member.id)
   await cmd(owner, { kind: 'suspend', target: member.id, revision: state.revision, reason: 'Fixture reason' })
   const audit = await admin.query(`select a.action,a.created_by,a.reason,c.category from public.tenant_admin_actions a
-    join app_private.tenant_admin_action_categories c on c.action_id=a.id where a.operation_id=(select operation_id
+    cross join lateral unnest(a.categories) c(category) where a.operation_id=(select operation_id
     from public.tenant_admin_actions where tenant_id=$1 and action='community_suspended')`, [tenant])
   assert.equal(audit.rowCount,3)
   assert.ok(audit.rows.every(r => r.created_by===owner.id && (r.reason===null || r.category==='community_account' && r.action==='community_suspended')))
@@ -455,7 +456,6 @@ try {
   try {
     await admin.query('begin')
     await admin.query('set local session_replication_role=replica')
-    await admin.query('delete from app_private.tenant_admin_action_categories where action_id in (select id from public.tenant_admin_actions where tenant_id=any($1::uuid[]))',[tenants])
     await admin.query('delete from app_private.community_account_requests where tenant_id=any($1::uuid[])',[tenants])
     for (const table of ['community_account_permissions','community_account_preferences','tenant_admin_actions','community_account_profiles','community_accounts','tenant_staff_assignments','tenant_settings']) {
       await admin.query('delete from public.' + table + ' where tenant_id=any($1::uuid[])', [tenants])

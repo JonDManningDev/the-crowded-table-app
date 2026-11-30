@@ -1,6 +1,7 @@
 import type { DirectoryCursors } from './directory-cursors.ts'
 import { publicCommunityRoutes, communityRoutes } from './features/communities/routes.ts'
 import { createCommunityService } from './features/communities/service.ts'
+import { createAuditService } from './audit-service.ts'
 import { registerHttpErrors } from './http-errors.ts'
 import { registerRequiredAuthentication } from './http-authentication.ts'
 import type { BearerVerifier } from './token-verifier.ts'
@@ -24,7 +25,8 @@ export function buildApi({ db, verify, cursors, cleanup }: BuildApiOptions) {
     ajv: { customOptions: { removeAdditional: false, coerceTypes: false, useDefaults: false } } })
   app.addHook('onClose', cleanup)
   registerHttpErrors(app)
-  const communityService = createCommunityService({ db, cursors })
+  const audit = createAuditService(db)
+  const communityService = createCommunityService({ db, cursors, audit })
   const userAccountService = createUserAccountService({ db, cursors })
   const healthService = createHealthService({ checkReadiness: () => checkRuntime(db) })
   app.register(healthRoutes, { service: healthService })

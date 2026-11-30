@@ -12,7 +12,7 @@ const firstApproval: Date | null = account.first_approved_at
 void firstApproval
 
 db.selectFrom('app_private.community_account_requests').selectAll()
-db.selectFrom('app_private.tenant_admin_action_categories').selectAll()
+db.selectFrom('tenant_admin_actions').select('categories')
 // @ts-expect-error Auth remains outside the application query model.
 db.selectFrom('auth.users')
 
@@ -31,7 +31,7 @@ void nonNullable
 
 db.updateTable('user_account_profiles').set({ updated_at: new Date(), bio: null })
 db.updateTable('user_account_profiles').set({ updated_at: '2026-11-10T00:00:00Z' })
-db.insertInto('tenant_admin_actions').values({ tenant_id: 'tenant', action: 'created', details: { value: null } })
+db.insertInto('tenant_admin_actions').values({ tenant_id: 'tenant', action: 'created', categories: ['community_lifecycle'], details: { value: null } })
 // @ts-expect-error Required identifiers have no stored default.
 db.insertInto('user_accounts').values({})
 // @ts-expect-error Selected timestamps are pg Dates, not strings.

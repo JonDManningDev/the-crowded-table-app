@@ -1,0 +1,9 @@
+# Persist transaction-local audit batches synchronously
+
+Accepted for issue #27, 2026-11-30. Feature services explicitly select semantic events and categories from authorized locked facts. A centrally constructed shared audit service collects a fresh batch per transaction attempt and inserts the complete batch in a single submission just before commit. Store each event's mandatory category set in a validated array, preserving historical rows and the established category audiences. PostgreSQL retains trusted attribution, integrity and append-only storage; the whole mutation and audit batch commit or roll back together.
+
+## Considered options
+
+The former per-event writer incurred six audit submissions for community creation, four for staff suspension and two for membership approval. Both synchronous batching and the tested durable PostgreSQL outbox reduced those counts to one. They therefore have the same request-path transport savings across the representative 15, 25 and 35 ms RTT scenarios. The outbox experiment verified durable delivery and recovery, but its additional worker work did not establish a meaningful production-shaped latency advantage over the synchronous batch. Synchronous persistence also keeps history available immediately on commit and avoids maintaining a queue and worker lifecycle.
+
+See [document 30](../30-audit-recording-latency-design.md) and the [comparison evidence](../research/audit-latency-comparison.md). Reconsider asynchronous delivery if future audit processing introduces substantial verified request-path work or a workload for which the outbox has a meaningful additional measured benefit. Continue to require durable source-transaction evidence, original provenance, exactly-once permanent records and the agreed normal delivery target if revisiting that option.

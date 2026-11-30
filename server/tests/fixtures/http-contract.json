@@ -2785,7 +2785,9 @@
           "category": {
             "enum": [
               "community_account",
-              "staff_account"
+              "staff_account",
+              "community_lifecycle",
+              "community_configuration"
             ],
             "type": "string"
           },
@@ -2833,7 +2835,9 @@
                     "items": {
                       "enum": [
                         "community_account",
-                        "staff_account"
+                        "staff_account",
+                        "community_lifecycle",
+                        "community_configuration"
                       ],
                       "type": "string"
                     },

@@ -78,7 +78,8 @@ export async function checkRuntime(db: AppDatabase) {
       and has_function_privilege(current_user,to_regprocedure('app_private.begin_actor_context(uuid,uuid,uuid)'),'EXECUTE')
       and to_regprocedure('app_private.is_staff_candidate(uuid,uuid,boolean)') is null
       and has_column_privilege(current_user,'public.tenant_admin_actions','reason','SELECT')
-      and has_column_privilege(current_user,'app_private.tenant_admin_action_categories','category','INSERT')
+      and has_column_privilege(current_user,'public.tenant_admin_actions','categories','INSERT')
+      and to_regclass('app_private.tenant_admin_action_categories') is null
       and to_regprocedure('app_private.can_read_account_action(uuid,uuid)') is null
       and to_regprocedure('app_private.classify_command()') is null
       and to_regprocedure('app_private.append_admin_action()') is null

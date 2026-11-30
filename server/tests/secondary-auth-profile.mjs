@@ -1,3 +1,4 @@
+import { createAuditService } from '../src/audit-service.ts'
 import assert from 'node:assert/strict'
 import { randomUUID, createHash } from 'node:crypto'
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
@@ -103,7 +104,7 @@ async function runtime(tracked) {
   client.release()
   const db = new Kysely({ dialect: new PostgresDialect({ pool }) }), cursors = directoryCursors('ab'.repeat(32))
   await checkRuntime(db)
-  return { db, pool, tracked, info, communities: createCommunityService({ db, cursors }), accounts: createUserAccountService({ db, cursors }) }
+  return { db, pool, tracked, info, communities: createCommunityService({ db, cursors, audit: createAuditService(db) }), accounts: createUserAccountService({ db, cursors }) }
 }
 const summary = values => {
   const a = [...values].sort((x,y) => x-y)
@@ -178,10 +179,9 @@ try {
   // Isolate history cardinality from prior genuine-write audit growth.
   for (const count of [10,1000]) {
     await admin.query('begin'); await admin.query('set local session_replication_role=replica')
-    await admin.query('delete from app_private.tenant_admin_action_categories where action_id in (select id from public.tenant_admin_actions where tenant_id=$1)',[tenant])
     await admin.query('delete from public.tenant_admin_actions where tenant_id=$1',[tenant])
-    await admin.query(`insert into public.tenant_admin_actions(id,tenant_id,action,details,created_at,created_by,operation_id)
-      select gen_random_uuid(),$1,'tenants.update','{}','2025-01-01'::timestamptz+g*interval '1 second',$2,gen_random_uuid()
+    await admin.query(`insert into public.tenant_admin_actions(id,tenant_id,action,details,created_at,created_by,operation_id,categories)
+      select gen_random_uuid(),$1,'tenants.update','{}','2025-01-01'::timestamptz+g*interval '1 second',$2,gen_random_uuid(),array['community_configuration']
       from generate_series(1,$3::int) g`,[tenant,actor,count])
     await admin.query('commit')
     for (let repeat=0;repeat<3;repeat++) for (const v of repeat%2 ? [tracked,plain] : [plain,tracked]) {
@@ -197,7 +197,6 @@ try {
   try {
     await admin.query('rollback'); await restoreConfig()
     await admin.query('begin'); await admin.query('set local session_replication_role=replica')
-    await admin.query('delete from app_private.tenant_admin_action_categories where action_id in (select id from public.tenant_admin_actions where tenant_id=any($1::uuid[]))',[tenants])
     await admin.query('delete from app_private.community_account_requests where tenant_id=any($1::uuid[])',[tenants])
     for (const table of ['community_account_permissions','community_account_preferences','tenant_admin_actions','tenant_website_content_overrides','community_account_profiles','community_accounts','tenant_staff_assignments','tenant_settings']) {
       await admin.query(`delete from public.${table} where tenant_id=any($1::uuid[])`,[tenants])

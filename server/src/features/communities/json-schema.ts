@@ -1,4 +1,5 @@
 import { Type } from 'typebox'
+import { auditCategories } from '../../audit-service.ts'
 import { errorResponse } from '../../http-errors.ts'
 import {
   uuid, nullableUuid, timestamp, nullableTimestamp, nullableText,
@@ -628,7 +629,7 @@ export const executeCommandSchema = {
  * Audit history
  */
 
-const historyCategory = Type.Enum(['community_account', 'staff_account'], { type: 'string' })
+const historyCategory = Type.Enum([...auditCategories], { type: 'string' })
 
 export const historySchema = {
   params: tenantParams,

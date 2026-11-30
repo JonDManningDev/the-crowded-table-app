@@ -198,6 +198,8 @@ The user approved the tenant_admin_actions contract:
 | Other audit categories | Existing owner-only access unless separately authorized |
 | Writes | Trusted operations append; ordinary clients cannot INSERT, UPDATE or DELETE records |
 
+**Mandatory audit categorization — locally verified 2026-11-30.** Every audit event must have at least one explicit category. `community_lifecycle` covers community creation, archival and restoration; `community_configuration` covers community details, settings and website content changes. Both categories remain owner-only. Preserve G-04b/G-04c account-history classifications, including active-to-revoked dual-category events and paused-to-revoked staff-only events. The controlled migration preserves existing recorded memberships and classifies previously uncategorized history without broadening access. [Document 30](30-audit-recording-latency-design.md) and [ADR 0002](adr/0002-transactional-audit-batching.md) record the locally verified design; hosted migration remains pending.
+
 Preserve same-tenant authorization, independent audit permissions and the already-accepted dual-history categorization. Either relevant audit flag authorizes its category; a record in both histories does not require both flags. Operational permissions and readable current-row attribution do not themselves open historical records. Full-column access to an authorized action row grants no otherwise-restricted actor/target profile, private report evidence or source-message access. Preserve append-only attribution/retention and avoid dumping unrelated sensitive bodies into action metadata. No new lifecycle deletion or client audit-write path is authorized.
 
 ### Column review checkpoint — 2026-10-30

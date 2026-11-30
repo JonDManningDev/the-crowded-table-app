@@ -101,7 +101,7 @@ test('real local operations retry with fresh authorization and one committed out
   }
   async function events(operation) {
     return (await admin.query(`select a.action,a.details,a.operation_id,
-      array(select category from app_private.tenant_admin_action_categories where action_id=a.id order by category) as categories
+      a.categories
       from public.tenant_admin_actions a where operation_id=$1`, [operation])).rows
   }
   try {
@@ -132,13 +132,13 @@ test('real local operations retry with fresh authorization and one committed out
 
       const unrestricted = await reactivate()
       assert.equal(unrestricted.value.outcome, 'pending')
-      assert.equal(unrestricted.queries.length, 9)
+      assert.equal(unrestricted.queries.length, 8)
       await command(owner, { kind: 'approve', requestId: unrestricted.value.requestId, revision: (await review()).revision })
       await command(owner, { kind: 'remove', target: applicant.id, revision: (await review()).revision })
 
       const restricted = await reactivate()
       assert.equal(restricted.value.outcome, 'review_requested')
-      assert.equal(restricted.queries.length, 11)
+      assert.equal(restricted.queries.length, 10)
       const accountLock = restricted.queries.findIndex(({ text }) => text.includes('from "community_accounts"') && text.includes('for update'))
       const requestRead = restricted.queries.findIndex(({ text }) => text.startsWith('select') && text.includes('from "app_private"."community_account_requests"'))
       assert.ok(accountLock >= 0 && accountLock < requestRead)
@@ -203,7 +203,7 @@ test('real local operations retry with fresh authorization and one committed out
       try {
         const automatic = await faulted(automaticApplicant, path + '/commands', join, noFault)
         assert.deepEqual(automatic.value, { outcome: 'approved', tenantId: tenant })
-        assert.deepEqual([pending.queries.length, automatic.queries.length, repeated.queries.length], [12, 11, 5])
+        assert.deepEqual([pending.queries.length, automatic.queries.length, repeated.queries.length], [11, 10, 5])
       } finally { await settings({ auto_approve_users: false }) }
     })
 
@@ -224,10 +224,10 @@ test('real local operations retry with fresh authorization and one committed out
       assert.deepEqual(committed[0].categories, ['community_account'])
     })
 
-    await t.test('failure after category insertion rolls back mutation, event and categories before one retry', async () => {
+    await t.test('failure after batched audit insertion rolls back mutation, event and categories before one retry', async () => {
       const result = await faulted(owner, path + '/accounts/' + member.id + '/permissions',
         { can_post_public_events: true },
-        { match: /insert into "app_private"\."tenant_admin_action_categories"/, codes: ['40001'] }, 200, 'PATCH')
+        { match: /insert into "tenant_admin_actions"/, codes: ['40001'] }, 200, 'PATCH')
       assert.equal(result.attempts, 2)
       const committed = await events(result.operation)
       assert.equal(committed.length, 1)
@@ -243,7 +243,7 @@ test('real local operations retry with fresh authorization and one committed out
       await command(owner, { kind: 'permissions', target: manager.id, permissions: { can_manage_community_permissions: true } })
       const url = path + '/accounts/' + member.id + '/permissions'
       const result = await faulted(manager, url, { can_post_public_events: false }, {
-        match: /insert into "app_private"\."tenant_admin_action_categories"/,
+        match: /insert into "tenant_admin_actions"/,
         codes: ['40P01'],
         afterRollback: () => command(owner, {
           kind: 'permissions', target: manager.id, permissions: { can_manage_community_permissions: false },
@@ -257,7 +257,7 @@ test('real local operations retry with fresh authorization and one committed out
       assert.equal((await request(controlApp, owner, url)).can_post_public_events, true)
     })
 
-    await t.test('failure between event and categories leaves neither mutation nor event committed', async () => {
+    await t.test('failure after audit batch leaves neither mutation nor event committed', async () => {
       const result = await faulted(owner, path + '/accounts/' + member.id + '/permissions',
         { can_post_public_events: false },
         { match: /insert into "tenant_admin_actions"/, codes: ['23505'] }, 503, 'PATCH')
@@ -338,11 +338,10 @@ test('real local operations retry with fresh authorization and one committed out
       assert.equal(result.queries.some(({ text }) => text.includes('tenant_staff_assignments')), false)
       const audit = result.queries.findIndex(({ text, parameters }) =>
         text.startsWith('insert into "tenant_admin_actions"') && parameters.includes('community_join_withdrawn'))
-      const category = result.queries.findIndex(({ text }) => text.startsWith('insert into "app_private"."tenant_admin_action_categories"'))
       const commit = result.queries.findIndex(({ text }) => text === 'commit')
       const rollback = result.queries.findIndex(({ text }) => text === 'rollback')
-      assert.ok(audit >= 0 && audit < category && category < commit && commit < rollback,
-        'withdrawal audit and category writes precede the failed commit and rollback')
+      assert.ok(audit >= 0 && audit < commit && commit < rollback,
+        'withdrawal audit batch precede the failed commit and rollback')
       assert.deepEqual(await request(controlApp, applicant, requestPath), pending)
       assert.deepEqual(await request(controlApp, applicant, reviewPath), review)
       assert.deepEqual(await events(result.operation), [])
@@ -438,7 +437,6 @@ test('real local operations retry with fresh authorization and one committed out
     try {
       await admin.query('begin')
       await admin.query('set local session_replication_role=replica')
-      await admin.query('delete from app_private.tenant_admin_action_categories where action_id in (select id from public.tenant_admin_actions where tenant_id=any($1::uuid[]))', [tenants])
       await admin.query('delete from app_private.community_account_requests where tenant_id=any($1::uuid[])', [tenants])
       for (const table of ['community_account_permissions', 'community_account_preferences', 'tenant_admin_actions', 'tenant_website_content_overrides',
         'community_account_profiles', 'community_accounts', 'tenant_staff_assignments', 'tenant_settings', 'tenants']) {

@@ -1,5 +1,7 @@
 # Community reads from a single statement snapshot
 
+**Audit category follow-up — 2026-11-30.** The [audit batching specification](30-audit-recording-latency-design.md) and [ADR 0002](adr/0002-transactional-audit-batching.md) store validated categories on each audit record and extend the history category enum. One-statement history reads retain inline audience checks, exact filters, cursor precision and current authorization before pagination. Both new categories are owner-only; all established account-history audiences remain in force.
+
 **Status.** Read timing and scope accepted 2026-11-19. Public landing was implemented and measured locally at checkpoint `a0b2ca4`. [Implementation status](12-implementation-status.md#public-landing-snapshot-checkpoint---2026-11-19) records the results. Directory and audit history reads were [implemented, verified and measured locally](12-implementation-status.md#directory-and-audit-history-snapshot-checkpoint---2026-11-19). Configuration and records were [implemented, verified and measured locally](12-implementation-status.md#configuration-and-records-snapshot-checkpoint---2026-11-19), completing the three local checkpoints.
 
 ## Read contract
