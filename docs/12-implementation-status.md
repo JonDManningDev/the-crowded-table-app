@@ -1,5 +1,28 @@
 # Account and navigation implementation audit — 2026-10-16
 
+## Audit transaction ownership — locally verified 2026-11-30
+
+The user confirmed the [ADR 0002 ownership refinement](adr/0002-transactional-audit-batching.md#transaction-ownership-refinement--accepted-2026-11-30): collect and record events within the eligible actor transaction, replace the constructed service with shared stateless `queueAuditEvent` and `recordAuditEvents` helpers, and retain one community transaction context. [Document 31](31-audit-transaction-ownership-spec.md) was published as [issue #28](https://github.com/JonDManningDev/the-crowded-table-app/issues/28); read-back verified its title, open state, original exact specification body and `ready-for-agent` label. Issue #27 remains unchanged.
+
+The refinement is implemented: every eligible actor transaction supplies a fresh `auditEvents` array per attempt and awaits recording after successful work and before commit; empty arrays cause no query. The community service uses the existing database dependency and one transaction context, and selects the same events/categories from the same authorized facts. The old audit service, factory, transaction wrapper, duplicate context and injected dependencies are removed, including all test consumers. The experimental outbox's disposable source-copy substitution imports successfully against the new recorder; no worker/queue or alternate production interface is added.
+
+Verification: the new real-local transaction callback test failed against `1bb8725` because the array was absent, then passed with the refactor. It checks a successful committed configuration event and a callback failure that executes no audit insert, preserves the previous state and commits no event. All 22 transaction-retry checks (including retry after insert, commit-time failure and uncertain commit acknowledgement), seven actor-context checks, the full local integration suite with real Auth/HTTP and application role, the focused hosted-policy scenarios executed locally and 51 real PostgREST checks passed. All 77 HTTP tests passed against the unchanged reviewed baseline, all 279 client tests passed, and server typecheck, lint and build passed (existing large-chunk advisory). Independent standards review found zero findings; specification review found one obsolete direct Data API test consumer, which was corrected and re-reviewed with zero remaining findings. No database, HTTP contract or authorization changes were made.
+
+The existing synchronous audit latency benchmark ran once at each original history volume (0 and 1,000 additional events), 98 measured outcomes per pass. The new ignored reports `server/test-results/audit-latency/synchronous-1796067626469.json` and `synchronous-1796067638945.json` have identical migration hashes and submission-count sets by workload to the earlier synchronous reports `synchronous-1796055560255.json` and `synchronous-1796055686567.json` respectively. All 196 outcomes pass. Counts are total / audit submissions:
+
+| Workload | Prior synchronous | Refined synchronous (both volumes) |
+| --- | ---: | ---: |
+| Creation | 13 / 1 | 13 / 1 |
+| Approval | 9 / 1 | 9 / 1 |
+| Active staff suspension | 10 / 1 | 10 / 1 |
+| Settings change | 8 / 1 | 8 / 1 |
+| Settings no-op | 7 / 0 | 7 / 0 |
+| Denied settings write | 5 / 0 | 5 / 0 |
+| Owner, filtered and denied history | 4 / 0 | 4 / 0 |
+| Contended details change | 8 / 1 | 8 / 1 |
+
+The original comparison is unchanged. These new samples establish preservation of sequential submissions, not a new hosted latency estimate or precise tail performance comparison. No migration or deployment was performed; hosted work remains separate.
+
 ## Audit recording latency — locally verified 2026-11-30
 
 The user confirmed the audit-recording design, requested specification publication and separately authorized implementation of [issue #27](https://github.com/JonDManningDev/the-crowded-table-app/issues/27). [Document 30](30-audit-recording-latency-design.md) specifies mandatory categories, shared persistence and batching, synchronous and asynchronous candidates, durable delivery and verification. Publication verified issue title, original exact body, open state and `ready-for-agent` label.

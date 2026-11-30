@@ -15,7 +15,7 @@ export async function experimentApplication() {
   mkdirSync(parent, { recursive: true })
   const source = pathToFileURL(mkdtempSync(fileURLToPath(new URL('outbox-source-', parent))) + '/');
   cpSync(new URL('../src/', import.meta.url), source, { recursive: true })
-  const audit = new URL('audit-service.ts', source), original = readFileSync(audit, 'utf8')
+  const audit = new URL('shared/audit-event-recorder.ts', source), original = readFileSync(audit, 'utf8')
   const changed = original.replace("tx.insertInto('tenant_admin_actions')", "tx.insertInto('app_private.audit_outbox')")
   assert.notEqual(changed, original)
   writeFileSync(audit, changed)

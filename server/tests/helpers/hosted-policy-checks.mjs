@@ -1,4 +1,3 @@
-import { withAuditBatch } from '../../src/audit-service.ts'
 import assert from 'node:assert/strict'
 import { randomUUID, randomBytes } from 'node:crypto'
 import pg from 'pg'
@@ -73,8 +72,8 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   function race(actor, work, compete, { root, initialTenantId } = {}) {
     const { promise: started, resolve: ready } = Promise.withResolvers()
     const { promise: gate, resolve: release } = Promise.withResolvers()
-    const held = transaction(actor, async tx => {
-      await work(tx)
+    const held = transaction(actor, async (tx, auditEvents) => {
+      await work(tx, auditEvents)
       ready((await sql`select pg_backend_pid() as pid`.execute(tx)).rows[0])
       await gate
     }, initialTenantId ? { initialTenantId } : undefined)
@@ -136,7 +135,7 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   console.log('PASS account-ID block and profile withholding independent of discoverability')
 
   await command(owner, { kind: 'permissions', target: member.id, permissions: { can_manage_settings: true } })
-  await race(owner, tx => withAuditBatch(tx, events=>archiveCommunityInTransaction({ tx, actor: owner.id, tenant, events })),
+  await race(owner, (tx, auditEvents) => archiveCommunityInTransaction({ tx, actor: owner.id, tenant, auditEvents }),
     () => settings(member, { pause_community_events: true }, 403), { initialTenantId: tenant })
   await http(member, path + '/accounts/' + member.id + '/profile', 'GET', undefined, 404)
   const archived = await transaction(member, async tx => {
@@ -146,15 +145,15 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   assert.deepEqual(archived, [])
   assert.ok((await http(member, '/api/me/communities')).rows.some(row => row.id === tenant))
   await command(owner, { kind: 'archive', archived: false })
-  await race(member, tx => withAuditBatch(tx, events=>configurationSettings(tx, member.id, tenant, { pause_community_events: true }, events)),
+  await race(member, (tx, auditEvents) => configurationSettings(tx, member.id, tenant, { pause_community_events: true }, auditEvents),
     () => command(owner, { kind: 'archive', archived: true }), { initialTenantId: tenant })
   await command(owner, { kind: 'archive', archived: false })
   await settings(owner, { pause_community_events: false })
   const revoke = { kind: 'permissions', target: member.id, permissions: { can_manage_settings: false } }
-  await race(owner, tx => withAuditBatch(tx, events=>updateCommunityStaffPermissionsInTransaction({ tx, actor: owner.id, tenant, events }, revoke.target, revoke.permissions)),
+  await race(owner, (tx, auditEvents) => updateCommunityStaffPermissionsInTransaction({ tx, actor: owner.id, tenant, auditEvents }, revoke.target, revoke.permissions),
     () => settings(member, { pause_community_events: true }, 403), { initialTenantId: tenant })
   await command(owner, { ...revoke, permissions: { can_manage_settings: true } })
-  await race(member, tx => withAuditBatch(tx, events=>configurationSettings(tx, member.id, tenant, { pause_community_events: true }, events)),
+  await race(member, (tx, auditEvents) => configurationSettings(tx, member.id, tenant, { pause_community_events: true }, auditEvents),
     () => command(owner, revoke), { initialTenantId: tenant })
   await settings(member, { pause_community_events: false }, 403)
   await command(owner, { ...revoke, permissions: { can_manage_settings: true } })
@@ -180,8 +179,8 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
     assert.deepEqual(added[0].categories, ['community_configuration']); assert.equal(added[0].created_by, owner.id)
     await faulted(member, { pause_community_events: false }, { match: /update public\.tenant_settings/, code: '40P01', afterRollback: () => command(owner, revoke) }, 403)
     assert.equal((await http(owner, path + '/settings')).pause_community_events, true)
-    await assert.rejects(transaction(owner, async tx => {
-      await withAuditBatch(tx, events=>configurationSettings(tx, owner.id, tenant, { pause_community_events: false }, events))
+    await assert.rejects(transaction(owner, async (tx, auditEvents) => {
+      await configurationSettings(tx, owner.id, tenant, { pause_community_events: false }, auditEvents)
       throw Error('deliberate rollback')
     }, { initialTenantId: tenant }), /deliberate rollback/)
     assert.equal((await http(owner, path + '/settings')).pause_community_events, true)

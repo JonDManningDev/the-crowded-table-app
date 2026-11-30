@@ -1,4 +1,3 @@
-import { createAuditService } from '../src/audit-service.ts'
 import assert from 'node:assert/strict'
 import { randomUUID, createHash } from 'node:crypto'
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
@@ -104,7 +103,7 @@ async function runtime(tracked) {
   client.release()
   const db = new Kysely({ dialect: new PostgresDialect({ pool }) }), cursors = directoryCursors('ab'.repeat(32))
   await checkRuntime(db)
-  return { db, pool, tracked, info, communities: createCommunityService({ db, cursors, audit: createAuditService(db) }), accounts: createUserAccountService({ db, cursors }) }
+  return { db, pool, tracked, info, communities: createCommunityService({ db, cursors }), accounts: createUserAccountService({ db, cursors }) }
 }
 const summary = values => {
   const a = [...values].sort((x,y) => x-y)

@@ -1,4 +1,3 @@
-import { withAuditBatch } from '../src/audit-service.ts'
 import { directoryCursors } from '../src/directory-cursors.ts'
 import assert from 'node:assert/strict'
 import { randomUUID, randomBytes } from 'node:crypto'
@@ -230,12 +229,10 @@ try {
     assert.ok(row.content_key&&row.operation_id)
   }
   assert.deepEqual(await http(editor,path+'/history','GET'),{rows:[],next:null})
-  await assert.rejects(withEligibleActorTransaction(db, { actorId: owner.id, requestId: randomUUID() },async tx=>{
-    await withAuditBatch(tx, async events=>{
-      await configurationDetails(tx,owner.id,tenant,{name:'Rollback'}, events)
-      await configurationSettings(tx,owner.id,tenant,{pause_community_events:false}, events)
-      await configurationCopy(tx,owner.id,tenant,{key:'community.hero.heading',text:'Rollback copy'}, events)
-    })
+  await assert.rejects(withEligibleActorTransaction(db, { actorId: owner.id, requestId: randomUUID() },async (tx, auditEvents)=>{
+    await configurationDetails(tx,owner.id,tenant,{name:'Rollback'}, auditEvents)
+    await configurationSettings(tx,owner.id,tenant,{pause_community_events:false}, auditEvents)
+    await configurationCopy(tx,owner.id,tenant,{key:'community.hero.heading',text:'Rollback copy'}, auditEvents)
     throw Error('injected rollback')
   }, { initialTenantId: tenant }),/injected rollback/)
   assert.equal((await details(owner)).name,'Updated Community')
@@ -425,8 +422,8 @@ try {
   // Opposite ordering: an admitted settings edit holds its authority to commit.
   let release,ready
   const gate=new Promise(resolve=>{release=resolve}),started=new Promise(resolve=>{ready=resolve})
-  const write=withEligibleActorTransaction(db, { actorId: settings.id, requestId: randomUUID() },async tx=>{
-    await withAuditBatch(tx, events=>configurationSettings(tx,settings.id,tenant,{pause_community_events:true}, events))
+  const write=withEligibleActorTransaction(db, { actorId: settings.id, requestId: randomUUID() },async (tx, auditEvents)=>{
+    await configurationSettings(tx,settings.id,tenant,{pause_community_events:true}, auditEvents)
     ready((await sql`select pg_backend_pid() as pid`.execute(tx)).rows[0].pid)
     await gate
   }, { initialTenantId: tenant })
@@ -448,8 +445,8 @@ try {
   async function committedBefore(work,compete,options) {
     let unlock,entered
     const gate=new Promise(resolve=>{unlock=resolve}),started=new Promise(resolve=>{entered=resolve})
-    const transaction=withEligibleActorTransaction(db, { actorId: owner.id, requestId: randomUUID() },async tx=>{
-      await work(tx)
+    const transaction=withEligibleActorTransaction(db, { actorId: owner.id, requestId: randomUUID() },async (tx, auditEvents)=>{
+      await work(tx, auditEvents)
       entered((await sql`select pg_backend_pid() as pid`.execute(tx)).rows[0].pid)
       await gate
     }, options)
@@ -466,12 +463,12 @@ try {
     return competing
   }
   await committedBefore(
-    tx=>withAuditBatch(tx, events=>configurationCopy(tx,owner.id,tenant,{key:'community.hero.heading',text:'Committed before archive'}, events)),
+    (tx, auditEvents) => configurationCopy(tx,owner.id,tenant,{key:'community.hero.heading',text:'Committed before archive'}, auditEvents),
     ()=>cmd(owner,{kind:'archive',archived:true}), { initialTenantId: tenant })
   assert.equal((await copy(owner)).rows.find(r=>r.content_key==='community.hero.heading').text_value,'Committed before archive')
   await cmd(owner,{kind:'archive',archived:false})
   await committedBefore(
-    tx=>withAuditBatch(tx, events=>archiveCommunityInTransaction({ tx, actor: owner.id, tenant, events })),
+    (tx, auditEvents) => archiveCommunityInTransaction({ tx, actor: owner.id, tenant, auditEvents }),
     ()=>copy(editor,'community.hero.heading','Stale pre-archive authority',403), { initialTenantId: tenant })
   assert.equal((await copy(owner)).rows.find(r=>r.content_key==='community.hero.heading').text_value,'Committed before archive')
   await cmd(owner,{kind:'archive',archived:false})
@@ -481,7 +478,7 @@ try {
   let admitUpgrades, allShared
   const upgrades=new Promise(resolve=>{admitUpgrades=resolve})
   const shared=new Promise(resolve=>{allShared=resolve})
-  const contenders=operationIds.map((requestId,index)=>withEligibleActorTransaction(db,{actorId:owner.id,requestId},async tx=>{
+  const contenders=operationIds.map((requestId,index)=>withEligibleActorTransaction(db,{actorId:owner.id,requestId},async (tx, auditEvents)=>{
     attempts[index]++
     await sql`select id from public.tenants where id=${tenant} for share`.execute(tx)
     if(attempts[index]===1) {
@@ -489,7 +486,7 @@ try {
       if(pids.length===2)allShared()
       await upgrades
     }
-    return withAuditBatch(tx, events=>configurationDetails(tx,owner.id,tenant,{city:'Natural deadlock '+index}, events))
+    return configurationDetails(tx,owner.id,tenant,{city:'Natural deadlock '+index}, auditEvents)
   }, { initialTenantId: tenant }))
   contenders.forEach(p=>p.catch(()=>{}))
   let deadlockSettled=false
@@ -520,12 +517,12 @@ try {
   const resume=new Promise(resolve=>{resumeSnapshot=resolve})
   const serialOperation=randomUUID()
   try {
-    const pending=withEligibleActorTransaction(serialDb,{actorId:owner.id,requestId:serialOperation},async tx=>{
+    const pending=withEligibleActorTransaction(serialDb,{actorId:owner.id,requestId:serialOperation},async (tx, auditEvents)=>{
       serialAttempts++
       assert.equal((await sql`select current_setting('transaction_isolation') as level`.execute(tx)).rows[0].level,'repeatable read')
       await sql`select id from public.tenants where id=${tenant}`.execute(tx)
       if(serialAttempts===1){snapshotReady();await resume}
-      return withAuditBatch(tx, events=>configurationDetails(tx,owner.id,tenant,{city:'Natural serialization retry'}, events))
+      return configurationDetails(tx,owner.id,tenant,{city:'Natural serialization retry'}, auditEvents)
     }, { initialTenantId: tenant })
     pending.catch(()=>{})
     await Promise.race([snapshot,pending])

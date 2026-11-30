@@ -1,4 +1,3 @@
-import { withAuditBatch } from '../src/audit-service.ts'
 import { directoryCursors } from '../src/directory-cursors.ts'
 import assert from 'node:assert/strict'
 import { randomUUID, randomBytes } from 'node:crypto'
@@ -235,13 +234,13 @@ try {
   assert.equal(audit[0].target_user_id,grant.id);assert.equal(audit[0].reason,null);assert.ok(audit[0].operation_id)
   assert.equal((await http(grant,path+'/history?eventId='+audit[0].id)).rows.length,0)
   assert.equal((await http(manager,path+'/history?eventId='+audit[0].id)).rows.length,1)
-  await assert.rejects(withEligibleActorTransaction(db, { actorId: manager.id, requestId: randomUUID() },async tx=>{
-    await withAuditBatch(tx, events=>setParticipantPermission(tx,manager.id,tenant,grant.id,false, events));throw Error('injected rollback')
+  await assert.rejects(withEligibleActorTransaction(db, { actorId: manager.id, requestId: randomUUID() },async (tx, auditEvents)=>{
+    await setParticipantPermission(tx,manager.id,tenant,grant.id,false, auditEvents);throw Error('injected rollback')
   }, { initialTenantId: tenant }),/injected rollback/)
   assert.deepEqual(await permissions(manager,grant.id),changed)
   assert.equal((await admin.query("select count(*)::int n from public.tenant_admin_actions where tenant_id=$1 and action='community_permissions_changed'",[tenant])).rows[0].n,1)
   await assert.rejects(withEligibleActorTransaction(db, { actorId: manager.id, requestId: randomUUID() },
-    tx => withAuditBatch(tx, events=>setParticipantPermission(tx, manager.id, tenant, grant.id, false, events)), { initialTenantId: otherTenant }),
+    (tx, auditEvents) => setParticipantPermission(tx, manager.id, tenant, grant.id, false, auditEvents), { initialTenantId: otherTenant }),
     error => error.statusCode === 404 && error.message === 'missing')
   assert.deepEqual(await permissions(manager, grant.id), changed,
     'the participant-permission helper must keep the transaction in its initial tenant')
@@ -366,8 +365,8 @@ try {
   async function admittedOperation(work,compete) {
     let release,ready
     const gate=new Promise(resolve=>{release=resolve}),started=new Promise(resolve=>{ready=resolve})
-    const operation=withEligibleActorTransaction(db, { actorId: manager.id, requestId: randomUUID() },async tx=>{
-      const result=await work(tx)
+    const operation=withEligibleActorTransaction(db, { actorId: manager.id, requestId: randomUUID() },async (tx, auditEvents)=>{
+      const result=await work(tx, auditEvents)
       ready((await sql`select pg_backend_pid() as pid`.execute(tx)).rows[0].pid)
       await gate;return result
     }, { initialTenantId: tenant })
@@ -383,14 +382,14 @@ try {
     const result=await operation;await response
     return result
   }
-  await admittedOperation(tx=>withAuditBatch(tx, events=>setParticipantPermission(tx,manager.id,tenant,member.id,false, events)),
+  await admittedOperation((tx, auditEvents) => setParticipantPermission(tx,manager.id,tenant,member.id,false, auditEvents),
     ()=>cmd(owner,{kind:'permissions',target:manager.id,permissions:{can_manage_community_permissions:false}}))
   assert.equal((await permissions(owner,member.id)).can_post_public_events,false)
   await permissions(manager,member.id,true,403)
   await cmd(owner,{kind:'permissions',target:manager.id,permissions:{can_manage_community_permissions:true}})
   const permissionEvents=async()=>(await admin.query("select details from public.tenant_admin_actions where tenant_id=$1 and target_user_id=$2 and action='community_permissions_changed' order by created_at,id",[tenant,member.id])).rows.map(row=>row.details)
   const beforeConcurrent=await permissionEvents()
-  const admitted=await admittedOperation(tx=>withAuditBatch(tx, events=>setParticipantPermission(tx,manager.id,tenant,member.id,true, events)),
+  const admitted=await admittedOperation((tx, auditEvents) => setParticipantPermission(tx,manager.id,tenant,member.id,true, auditEvents),
     ()=>permissions(manager,member.id,false))
   assert.equal(admitted.can_post_public_events,true)
   assert.equal((await permissions(owner,member.id)).can_post_public_events,false)

@@ -1,5 +1,5 @@
 import { Type } from 'typebox'
-import { auditCategories } from '../../audit-service.ts'
+import { auditCategories } from '../../shared/audit-event-recorder.ts'
 import { errorResponse } from '../../http-errors.ts'
 import {
   uuid, nullableUuid, timestamp, nullableTimestamp, nullableText,

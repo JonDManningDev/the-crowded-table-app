@@ -1,5 +1,11 @@
 # Decisions and open questions
 
+## Audit transaction ownership — accepted 2026-11-30
+
+Retain synchronous batching but make it part of `withEligibleActorTransaction`, not a separate audit service wrapping business transactions. Allocate a fresh audit event array per attempt and pass it to every work callback as its second parameter; record the non-empty array once after successful work and before commit. Shared `queueAuditEvent` and `recordAuditEvents` helpers and event/category types belong in `server/src/shared/audit-event-recorder.ts`; the helpers own no resources or transactions. Remove the centrally constructed audit service and consolidate the community transaction context into one type with `auditEvents`. Feature services continue selecting semantic events and explicit categories. See [ADR 0002](adr/0002-transactional-audit-batching.md#transaction-ownership-refinement--accepted-2026-11-30) and [document 30](30-audit-recording-latency-design.md#accepted-transaction-ownership-refinement--2026-11-30) for the accepted boundary. This supersedes the shared-service ownership in the original measured implementation below, not the synchronous persistence decision. Reconsider a separate service if auditing acquires independent lifecycle or resource ownership.
+
+The accepted refinement and revised `recordAuditEvents` name are specified in [document 31](31-audit-transaction-ownership-spec.md), published as [issue #28](https://github.com/JonDManningDev/the-crowded-table-app/issues/28). The [local verification record](12-implementation-status.md#audit-transaction-ownership--locally-verified-2026-11-30) confirms the implementation and unchanged submission counts; hosted work remains separate.
+
 ## Audit recording latency — locally verified 2026-11-30
 
 Reduce request latency while preserving every audit event associated with a successfully committed operation. The user accepts a short delay in audit-history availability if delivery is durable, automatically retried and does not create duplicate records. Synchronous persistence remains acceptable if it achieves comparable latency. Measure both approaches against the existing implementation before choosing background processing.

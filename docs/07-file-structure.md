@@ -4,6 +4,8 @@
 
 ## Server product feature nesting — accepted 2026-11-17
 
+Locally verified audit ownership refinement (2026-11-30): `server/src/shared/audit-event-recorder.ts` houses stateless event construction and recording helpers and audit types/categories. `server/src/database.ts` retains actor transaction and retry ownership. The top-level `audit-service.ts` and its application composition dependency are removed; see [ADR 0002](adr/0002-transactional-audit-batching.md) and the [local verification record](12-implementation-status.md#audit-transaction-ownership--locally-verified-2026-11-30).
+
 The [accepted folder rule](08-decisions-and-open-questions.md#server-product-feature-nesting--accepted-2026-11-17) puts `communities` and `user-accounts` under `server/src/features/`, retaining their five-file structure. Only implemented server features with corresponding folders in `client/src/features/` belong there. `server/src/health/` and shared infrastructure remain outside `features/`. This supersedes the earlier root-level feature locations without changing client organization or feature responsibilities.
 
 ## Accepted policy and service ownership — 2026-11-13

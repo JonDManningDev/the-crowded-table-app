@@ -1,6 +1,5 @@
 import { connectDatabase } from '../../server/src/database.ts';
 import { createCommunityService } from '../../server/src/features/communities/service.ts';
-import { createAuditService } from '../../server/src/audit-service.ts';
 import { directoryCursors } from '../../server/src/directory-cursors.ts';
 // Real Supabase SDK/PostgREST and concurrent SQL checks. Local Docker only.
 // Creates uniquely identified synthetic fixtures and removes only those fixtures.
@@ -50,7 +49,7 @@ const endpoint = new URL(process.env.DATABASE_URL);
 assert.equal(endpoint.host,new URL(config.DB_URL).host);
 assert.equal(endpoint.pathname,'/postgres');
 const db = connectDatabase(endpoint.href);
-const communities = createCommunityService({db,cursors:directoryCursors('ab'.repeat(32)),audit:createAuditService(db)});
+const communities = createCommunityService({db,cursors:directoryCursors('ab'.repeat(32))});
 const context = actorId => ({actorId,requestId:randomUUID()});
 const create = (actor, name) => communities.createCommunity(context(actor),{
   name:'API fixture',slug:name,country:'HN',region:'',city:'',timezone:'UTC',profile:{displayName:'Owner',bio:null}});

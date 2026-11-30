@@ -1,7 +1,7 @@
 import type { Transaction } from 'kysely'
 import type { AppDatabase } from '../../database.ts'
 import type { DB } from '../../database.types.ts'
-import type { AuditCategory, AuditService } from '../../audit-service.ts'
+import type { AuditCategory, AuditEvent } from '../../shared/audit-event-recorder.ts'
 import type { DirectoryCursors } from '../../directory-cursors.ts'
 import type { createCommunityService } from './service.ts'
 
@@ -32,7 +32,7 @@ export type CreateCommunityInput = {
 }
 export type CommunityDisciplineInput = { target: string; revision: string; reason?: string }
 export type CommandResult = { outcome: string; tenantId: string; revision?: string; requestId?: string }
-export type CommunityTransactionContext = { tx: Tx; tenant: string; actor: string }
+export type CommunityTransactionContext = { tx: Tx; tenant: string; actor: string; auditEvents: AuditEvent[] }
 
 // Requests and reviews
 export type OwnCommunityRequest = { request_id: string; kind: 'join' | 'reactivation'; requested_at: string }
@@ -142,7 +142,7 @@ export type Position = { time: string; id: string }
 // Internal helpers
 export type Tx = Transaction<DB>
 export type TenantParams = { tenantId: string }
-export interface CommunityDependencies { db: AppDatabase; cursors: DirectoryCursors; audit: AuditService }
+export interface CommunityDependencies { db: AppDatabase; cursors: DirectoryCursors }
 export type CommunityService = ReturnType<typeof createCommunityService>
 export type PublicCommunityOperations = Pick<CommunityService, "getCommunityStandingReference" | "readCommunityLanding" | "getPublicCommunityDirectory">
 export type ProtectedCommunityOperations = Pick<CommunityService,

@@ -1,6 +1,7 @@
 import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely'
 import pg from 'pg'
 import type { DB } from './database.types.ts'
+import { recordAuditEvents, type AuditEvent } from './shared/audit-event-recorder.ts'
 
 /*
  * Database Connection
@@ -32,13 +33,16 @@ export class IneligibleActorError extends Error {
 }
 
 export async function withEligibleActorTransaction<T>(db: AppDatabase, context: AuthenticatedContext,
-  work: (tx: Transaction<DB>) => Promise<T>, options?: ActorTransactionOptions): Promise<T> {
+  work: (tx: Transaction<DB>, auditEvents: AuditEvent[]) => Promise<T>, options?: ActorTransactionOptions): Promise<T> {
   const { actorId: actor, requestId } = context
   return withTransactionRetry(db, async tx => {
     const eligible = await sql<{ allowed: boolean }>`select app_private.begin_actor_context(
       ${actor}::uuid, ${requestId}::uuid, ${options?.initialTenantId ?? null}::uuid) as allowed`.execute(tx)
     if (!eligible.rows[0].allowed) throw new IneligibleActorError()
-    return await work(tx)
+    const auditEvents: AuditEvent[] = []
+    const result = await work(tx, auditEvents)
+    await recordAuditEvents(tx, auditEvents)
+    return result
   })
 }
 

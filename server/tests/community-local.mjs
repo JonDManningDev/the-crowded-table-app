@@ -1,4 +1,3 @@
-import { withAuditBatch } from '../src/audit-service.ts'
 import { directoryCursors } from '../src/directory-cursors.ts'
 import assert from 'node:assert/strict'
 import { randomUUID, randomBytes } from 'node:crypto'
@@ -116,7 +115,7 @@ try {
   let state = await review(member, member.id)
   for (const options of [undefined, { initialTenantId: another }]) {
     await assert.rejects(withEligibleActorTransaction(db, { actorId: owner.id, requestId: randomUUID() },
-      tx => withAuditBatch(tx, events=>archiveCommunityInTransaction({ tx, actor: owner.id, tenant, events })), options), { code: '42501' })
+      (tx, auditEvents) => archiveCommunityInTransaction({ tx, actor: owner.id, tenant, auditEvents }), options), { code: '42501' })
   }
   assert.equal((await readOwnCommunityEntryRequest(member)).request.request_id, second.requestId)
   await cmd(other, { kind: 'approve', requestId: second.requestId, revision: state.revision }, 403)

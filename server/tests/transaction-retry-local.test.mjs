@@ -5,7 +5,8 @@ import pg from 'pg'
 import { Kysely, PostgresDialect } from 'kysely'
 import { createClient } from '@supabase/supabase-js'
 import { buildApi } from '../src/app.ts'
-import { connectDatabase, checkRuntime } from '../src/database.ts'
+import { connectDatabase, checkRuntime, withEligibleActorTransaction } from '../src/database.ts'
+import { configurationDetails } from '../src/features/communities/service.ts'
 import { directoryCursors } from '../src/directory-cursors.ts'
 import { verifyBearer } from '../src/token-verifier.ts'
 import { localStack } from '../../supabase/tests/local-stack.mjs'
@@ -178,6 +179,26 @@ test('real local operations retry with fresh authorization and one committed out
       assert.equal(write.value.updated_by, owner.id)
       assert.equal(write.queries.length, 8)
       assert.deepEqual((await events(write.operation)).map(row => row.action), ['tenants.update'])
+    })
+
+    await t.test('eligible actor transaction records queued changes only on successful callback completion', async () => {
+      const requestId = randomUUID()
+      const result = await withEligibleActorTransaction(db, { actorId: owner.id, requestId },
+        (tx, auditEvents) => configurationDetails(tx, owner.id, tenant, { city: 'Transaction recorder fixture' }, auditEvents),
+        { initialTenantId: tenant })
+      assert.equal(result.city, 'Transaction recorder fixture')
+      assert.equal((await request(controlApp, owner, path + '/details')).city, result.city)
+      assert.deepEqual((await events(requestId)).map(row => [row.action, row.categories]), [['tenants.update', ['community_configuration']]])
+
+      const rejectedId = randomUUID()
+      pool.queries = []
+      await assert.rejects(withEligibleActorTransaction(db, { actorId: owner.id, requestId: rejectedId }, async (tx, auditEvents) => {
+        await configurationDetails(tx, owner.id, tenant, { city: 'Uncommitted recorder fixture' }, auditEvents)
+        throw Error('callback failed')
+      }, { initialTenantId: tenant }), /callback failed/)
+      assert.equal(pool.queries.some(query => /insert into "tenant_admin_actions"/.test(query.text)), false)
+      assert.deepEqual(await events(rejectedId), [])
+      assert.equal((await request(controlApp, owner, path + '/details')).city, result.city)
     })
 
     await t.test('history uses four submissions and validates cursors before selecting the page', async () => {
