@@ -256,18 +256,27 @@ function getPublicCommunityDirectory(db: AppDatabase, slug: string, query: Direc
 // Creation and lifecycle
 async function appendCommunityAuditEvent({ tx, tenant }: CommunityTransactionContext, user: string | null, action: string,
   details: Record<string, unknown> = {}, reason?: string, contentKey: string | null = null) {
-  const row = await tx.insertInto('tenant_admin_actions').values({
-    tenant_id: tenant, target_user_id: user, action, details: JSON.stringify(details),
-    reason: reason?.trim() || null, content_key: contentKey,
+
+  const adminActionRow = await tx.insertInto('tenant_admin_actions').values({
+    tenant_id: tenant, 
+    target_user_id: user, 
+    action, 
+    details: JSON.stringify(details),
+    reason: reason?.trim() || null, 
+    content_key: contentKey,
   }).returning('id').executeTakeFirstOrThrow()
-  // Classification belongs to the trusted API writer. Linked discipline events
-  // carry no community reason; revocation from paused staff is staff-only.
+
   const categories: string[] = []
-  if (action.startsWith('staff_')) categories.push('staff_account')
-  if (action.startsWith('community_') || action === 'staff_created' || action === 'staff_reappointed'
-    || (action === 'staff_revoked' && details.before_status === 'active')) categories.push('community_account')
-  if (categories.length) await tx.insertInto('app_private.tenant_admin_action_categories')
-    .values(categories.map(category => ({ action_id: row.id, category }))).execute()
+
+  if (action.startsWith('staff_')) 
+    categories.push('staff_account')
+  if (action.startsWith('community_') || action === 'staff_created' || action === 'staff_reappointed' || (action === 'staff_revoked')) 
+    categories.push('community_account')
+
+  if (categories.length) {
+    await tx.insertInto('app_private.tenant_admin_action_categories')
+    .values(categories.map(category => ({ action_id: adminActionRow.id, category }))).execute()
+  }
 }
 
 async function setStandingAndRestriction({ tx, tenant }: CommunityTransactionContext, user: string, newStanding: Account['standing'], restricted = false) {
