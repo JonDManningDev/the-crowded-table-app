@@ -44,6 +44,14 @@
 
 ## Agent skills
 
+### Code review
+
+Review changes against `CODING_STANDARDS.md` and the applicable architecture and feature documentation.
+
+### Windows verification
+
+For Windows command, Docker, Supabase, sandbox, Vitest or Vite verification failures, follow `docs/agents/windows-verification.md`.
+
 ### Issue tracker
 
 GitHub Issues in `JonDManningDev/the-crowded-table-app`. See `docs/agents/issue-tracker.md` for publishing, fetching and coordinating tickets.

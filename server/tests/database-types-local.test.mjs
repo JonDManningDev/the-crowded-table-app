@@ -36,7 +36,7 @@ test('local generation covers the application catalog, reproduces output and det
     const catalog = {}
     for (const row of rows) (catalog[row.relation] ??= []).push(row.column)
     assert.deepEqual(generated, catalog)
-    assert.equal(Object.keys(generated).length, 16)
+    assert.equal(Object.keys(generated).length, 15)
     assert.ok(!Object.keys(generated).some(key => key.startsWith('auth.')))
 
     await writeFile(outFile, output.replace('user_is_discoverable: Generated<boolean>', 'user_is_discoverable: string'))

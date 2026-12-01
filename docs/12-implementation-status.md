@@ -1,5 +1,15 @@
 # Account and navigation implementation audit — 2026-10-16
 
+## Windows verification and local Supabase diagnostics — 2026-12-01
+
+The [Windows verification guide](agents/windows-verification.md) is linked from agent and local development instructions. Local stack discovery retains its existing interface, loopback and database-name checks, Auth issuer and forwarded-port behavior, with a 60-second CLI timeout and sanitized failure diagnostics. Seven database-independent tests cover successful discovery, failure classification, invalid responses and secret redaction. A real sandboxed discovery attempt returned the sanitized timeout; the existing local stack worked outside the sandbox.
+
+All planned gates pass: server TypeScript checks, the 84-test database-independent suite, full local integration, both database-type tests and lint. Database-type verification initially found the stale 16-relation assertion; the approved audit-category migration `20261130000100` retired one relation, so the expectation is now 15. The exact live-catalog and generated-type comparisons remain intact, and drift detection passes. No application behavior, credentials, migrations or hosted deployment were changed.
+
+## Community entry request deletion — 2026-12-01
+
+The shared service deletion helper now identifies the request by tenant, user and immutable request UUID, without a redundant expected-kind parameter. Join approval retains its existing policy checks for request kind and account revision; withdrawal continues to accept either request kind. Server TypeScript checks, all 77 HTTP tests and the local community integration suite (including request identity and concurrent lifecycle transitions) pass. No database migration is required; application deployment has not been performed.
+
 ## Hosted audit-category migration — 2026-11-30
 
 At the user's request, the existing linked Supabase project `fsnipgsrlclbnfepcbvz` (`the-crowded-table-app`) was updated from 38 migrations through `20261118000100` to 39 through `20261130000100`. The CLI labels this target production; it is the same project previously documented as the hosted development database. A linked dry run confirmed that `20261130000100_audit_event_categories.sql` was the only pending migration. An explicitly project-targeted push with `--skip-vault` applied only this file, with no seeds, roles, credential or vault updates. Issue #28 is source-only and requires no additional migration.
