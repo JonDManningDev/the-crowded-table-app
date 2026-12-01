@@ -12,6 +12,8 @@ Mechanical enforcement: root lint checks exact, case-sensitive client counterpar
 
 ## Accepted policy and service ownership — 2026-11-13
 
+The [December 1 focused requirement convention](08-decisions-and-open-questions.md#focused-policy-requirements--accepted-2026-12-01) refines policy evaluation within the same five-file layout. Requirements evaluate and enforce named Boolean business conditions; separate decision functions are optional where independently useful.
+
 Communities and user accounts use the five-file feature structure established by [ADR 0001](adr/0001-api-policy-ownership.md). The [service-owned result SQL follow-up](25-service-owned-result-sql-spec.md), published as [issue #23](https://github.com/JonDManningDev/the-crowded-table-app/issues/23), retains that structure and revises SQL ownership. Policies own fact loaders and their fact-gathering SQL, pure decisions, requirements and associated types. Services own their result-query SQL and express audience conditions inline, with no named audience variables or extracted predicate functions. The follow-up is locally implemented and verified in checkpoints `bf85bc5` and `32763ee`. The four-file and triad descriptions below retain their dated historical scope.
 
 ## Approved Fastify target — 2026-11-04

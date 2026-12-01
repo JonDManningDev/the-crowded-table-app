@@ -1,5 +1,7 @@
 # Service-owned result SQL
 
+**Requirement convention refinement — accepted 2026-12-01.** The [focused policy requirements decision](08-decisions-and-open-questions.md#focused-policy-requirements--accepted-2026-12-01) allows requirements to evaluate and enforce named Boolean business conditions directly. Separate non-throwing decision functions are retained only where independently useful. This refines the requirement/decision abstraction described in this historical specification; fact-loading and result SQL ownership are unchanged.
+
 **Public access delivery scope revised 2026-11-18.** [Document 27](27-community-public-access-simplification-plan.md) retains the accepted future audience model but narrows current delivery to removing the two obsolete visibility settings and preserving existing behavior. Client gates/join-status and inactive own-Profile audience changes are deferred. Historical migration/audit/refactor evidence remains intact; document 28 records the originally broader published parent specification. No implementation/deployment is claimed by this revision.
 
 **Accepted 2026-11-14.** [Revised block and profile rules](16-intended-access-matrix.md#am-04--blocks-and-profile-shared-community-visibility) supersede this document’s profile-source requirement, blocked-pair search filtering, and exact-profile/list projections. This specification records the earlier SQL ownership checkpoint.

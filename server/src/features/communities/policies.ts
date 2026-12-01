@@ -15,7 +15,14 @@ type CommunityManagementFacts = {
   assignment: Staff | undefined
 }
 
-type Decision = 'allowed' | 'missing' | 'forbidden' | 'stale'
+const requirementFailureStatusCodes = {
+  missing: 404,
+  forbidden: 403,
+  stale_state: 409,
+  unavailable: 503,
+} as const
+
+type RequirementFailure = keyof typeof requirementFailureStatusCodes
 
 export type PendingEntryRequest = { id: string; user_id: string; kind: 'join' | 'reactivation' }
 
@@ -145,10 +152,10 @@ export function selectHistoryViewerFacts(tx: Tx, actor: string) {
  */
 
 /** @policyRequirement */
-function requireDecision(decision: Decision): void {
-  if (decision === 'missing') throw new ApplicationError(404, 'missing')
-  if (decision === 'forbidden') throw new ApplicationError(403, 'forbidden')
-  if (decision === 'stale') throw new ApplicationError(409, 'stale_state')
+function enforceRequirement(condition: boolean, failure: RequirementFailure): asserts condition {
+  if (!condition) {
+    throw new ApplicationError(requirementFailureStatusCodes[failure], failure)
+  }
 }
 
 // Locks a targeted community_accounts row and allows for additional fact querying to be added to the same request.
@@ -175,135 +182,158 @@ export function requireEligibleJoinRequest(
   facts: Awaited<ReturnType<typeof loadApproveJoinCommunityFacts>>, revision: string,
 ): asserts facts is NonNullable<typeof facts> {
   const account = facts?.account
-  if (facts?.request.kind !== 'join' || !account || account.revision !== revision || account.standing !== 'pending'
-    || account.restricted || account.previouslyApproved) {
-    requireDecision('stale')
-  }
+  const isEligibleJoinRequest = facts?.request.kind === 'join' && !!account && account.revision === revision
+    && account.standing === 'pending' && !account.restricted && !account.previouslyApproved
+  enforceRequirement(isEligibleJoinRequest, 'stale_state')
 }
 
 /** @policyRequirement */
 export function requireActiveCommunity(operationalStatus: string | undefined) {
-  requireDecision(operationalStatus === 'active' ? 'allowed' : 'missing')
+  const isCommunityActive = operationalStatus === 'active'
+  enforceRequirement(isCommunityActive, 'missing')
 }
 
 /** @policyRequirement */
 export function requireActiveStaffPermission(assignment: Staff | undefined, permission: StaffFlag): asserts assignment is Staff {
-  requireDecision(assignment?.status === 'active' && assignment[permission] ? 'allowed' : 'forbidden')
+  const hasActiveStaffPermission = assignment?.status === 'active' && assignment[permission]
+  enforceRequirement(hasActiveStaffPermission, 'forbidden')
 }
 
 /** @policyRequirement */
 export function requireCommunityLifecycleRoot(operationalStatus: string | undefined) {
-  requireDecision(operationalStatus === undefined ? 'missing' : 'allowed')
+  const communityExists = operationalStatus !== undefined
+  enforceRequirement(communityExists, 'missing')
 }
 
 /** @policyRequirement */
 export function requireCommunityOwner(assignment: Staff | undefined): asserts assignment is Staff {
-  requireDecision(assignment?.status === 'active' && assignment.role === 'owner' ? 'allowed' : 'forbidden')
+  const isActiveOwner = assignment?.status === 'active' && assignment.role === 'owner'
+  enforceRequirement(isActiveOwner, 'forbidden')
 }
 
 /** @policyRequirement */
 export function requireCanDisciplineStaffAccount(actor: Staff, target: Staff | undefined) {
-  if (target && target.status !== 'revoked') requireActiveStaffPermission(actor, 'can_discipline_staff')
+  const isTargetNonRevokedStaff = !!target && target.status !== 'revoked'
+  if (isTargetNonRevokedStaff) requireActiveStaffPermission(actor, 'can_discipline_staff')
 }
 
 /** @policyRequirement */
 export function requireSuspendableCommunityAccount(standing: Account['standing']) {
-  requireDecision(standing === 'approved' || standing === 'suspended' ? 'allowed' : 'stale')
+  const isEligibleForSuspension = standing === 'approved' || standing === 'suspended'
+  enforceRequirement(isEligibleForSuspension, 'stale_state')
 }
 
 /** @policyRequirement */
-export function requireRestrictedCommunityAccount(restricted: boolean) {
-  requireDecision(restricted ? 'allowed' : 'stale')
+export function requireRestrictedCommunityAccount(hasDisciplinaryRestriction: boolean) {
+  enforceRequirement(hasDisciplinaryRestriction, 'stale_state')
 }
 
 /** @policyRequirement */
 export function requireCanCreateCommunity(facts: Awaited<ReturnType<typeof loadCreateCommunityFacts>>): void {
   // A verified identity without its atomically provisioned account is a storage
   // failure, matching the prior required-root/FK failure rather than a new rule.
-  if (!canCreateCommunity(facts)) throw new ApplicationError(503, 'unavailable')
-}
-
-export function canCreateCommunity(facts: Awaited<ReturnType<typeof loadCreateCommunityFacts>>): boolean {
-  return facts.account !== undefined
+  const hasProvisionedAccount = facts.account !== undefined
+  enforceRequirement(hasProvisionedAccount, 'unavailable')
 }
 
 /** @policyRequirement */
-export function requireCanEditConfiguration(facts: CommunityManagementFacts, kind: ConfigurationKind) { requireDecision(canEditConfiguration(facts, kind)) }
+export function requireCanEditConfiguration(facts: CommunityManagementFacts, kind: ConfigurationKind) {
+  const { community, account, assignment } = facts
+  const communityExists = !!community
+  enforceRequirement(communityExists, 'missing')
 
-export function canEditConfiguration(facts: CommunityManagementFacts, kind: ConfigurationKind): Decision {
-  if (!facts.community) return 'missing'
-  const staff = facts.account?.standing === 'approved' && facts.assignment?.status === 'active' ? facts.assignment : undefined
-  if (!staff || (facts.community.operational_status !== 'active' && staff.role !== 'owner')) return 'forbidden'
-  return (kind === 'details' ? staff.role === 'owner' : kind === 'settings' ? staff.can_manage_settings : staff.can_modify_content)
-    ? 'allowed' : 'forbidden'
+  const isApprovedActiveStaff = account?.standing === 'approved' && assignment?.status === 'active'
+  enforceRequirement(isApprovedActiveStaff, 'forbidden')
+
+  const canManageCommunityInCurrentStatus = community.operational_status === 'active' || assignment.role === 'owner'
+  enforceRequirement(canManageCommunityInCurrentStatus, 'forbidden')
+
+  const canEditConfiguration = kind === 'details' ? assignment.role === 'owner'
+    : kind === 'settings' ? assignment.can_manage_settings : assignment.can_modify_content
+  enforceRequirement(canEditConfiguration, 'forbidden')
 }
 
 /** @policyRequirement */
 export function requireNewStaffAssignment(standing: Account['standing'], assignment: Staff | undefined) {
-  requireDecision(standing === 'approved' && !assignment ? 'allowed' : 'stale')
+  const isEligibleForNewStaffAssignment = standing === 'approved' && !assignment
+  enforceRequirement(isEligibleForNewStaffAssignment, 'stale_state')
 }
 
 /** @policyRequirement */
-export function requireEligibleStaffGrantTarget(eligible: boolean) {
-  requireDecision(eligible ? 'allowed' : 'stale')
+export function requireEligibleStaffGrantTarget(isAuthEligible: boolean) {
+  enforceRequirement(isAuthEligible, 'stale_state')
 }
 
 /** @policyRequirement */
 export function requireResumableStaffAssignment(
   standing: Account['standing'], assignment: Staff | undefined, isSelf: boolean,
 ): asserts assignment is Staff {
-  requireDecision(!isSelf && standing === 'approved' && assignment?.status === 'paused' ? 'allowed' : 'stale')
+  const isEligibleForStaffResumption = !isSelf && standing === 'approved' && assignment?.status === 'paused'
+  enforceRequirement(isEligibleForStaffResumption, 'stale_state')
 }
 
 /** @policyRequirement */
 export function requireReappointableStaffAssignment(
   standing: Account['standing'], assignment: Staff | undefined,
 ): asserts assignment is Staff {
-  requireDecision(standing === 'approved' && assignment?.status === 'revoked' ? 'allowed' : 'stale')
+  const isEligibleForStaffReappointment = standing === 'approved' && assignment?.status === 'revoked'
+  enforceRequirement(isEligibleForStaffReappointment, 'stale_state')
 }
 
 /** @policyRequirement */
 export function requireActiveOrPausedStaffAssignment(assignment: Staff | undefined): asserts assignment is Staff {
-  requireDecision(assignment?.status === 'active' || assignment?.status === 'paused' ? 'allowed' : 'stale')
+  const isActiveOrPausedAssignment = assignment?.status === 'active' || assignment?.status === 'paused'
+  enforceRequirement(isActiveOrPausedAssignment, 'stale_state')
 }
 
 /** @policyRequirement */
 export function requireEditableStaffPermissions(role: Staff['role'], permissions: Partial<StaffPermissions>) {
-  const auditOnly = Object.keys(permissions).every(key => key === 'can_audit_community_accounts' || key === 'can_audit_staff_accounts')
-  requireDecision(role === 'owner' || auditOnly ? 'allowed' : 'forbidden')
+  const areAuditPermissionsOnly = Object.keys(permissions).every(key => key === 'can_audit_community_accounts' || key === 'can_audit_staff_accounts')
+  const canEditStaffPermissions = role === 'owner' || areAuditPermissionsOnly
+  enforceRequirement(canEditStaffPermissions, 'forbidden')
 }
 
 /** @policyRequirement */
 export function requireCanManageParticipantPermissions(facts: CommunityManagementFacts) {
-  requireDecision(canManageParticipantPermissions(facts))
-}
+  const { community, account, assignment } = facts
+  const communityExists = !!community
+  enforceRequirement(communityExists, 'missing')
 
-export function canManageParticipantPermissions(facts: CommunityManagementFacts): Decision {
-  if (!facts.community) return 'missing'
-  const staff = facts.account?.standing === 'approved' && facts.assignment?.status === 'active' ? facts.assignment : undefined
-  if (!staff || (facts.community.operational_status !== 'active' && staff.role !== 'owner')) return 'forbidden'
-  return staff.can_manage_community_permissions ? 'allowed' : 'forbidden'
+  const isApprovedActiveStaff = account?.standing === 'approved' && assignment?.status === 'active'
+  enforceRequirement(isApprovedActiveStaff, 'forbidden')
+
+  const canManageCommunityInCurrentStatus = community.operational_status === 'active' || assignment.role === 'owner'
+  enforceRequirement(canManageCommunityInCurrentStatus, 'forbidden')
+
+  const canManageParticipantPermissions = assignment.can_manage_community_permissions
+  enforceRequirement(canManageParticipantPermissions, 'forbidden')
 }
 
 /** @policyRequirement */
 export function requireInactiveCommunityAccount(account: Account | undefined): asserts account is Account {
-  requireDecision(account?.standing === 'inactive' ? 'allowed' : 'stale')
+  const isAccountInactive = account?.standing === 'inactive'
+  enforceRequirement(isAccountInactive, 'stale_state')
 }
 
 /** @policyRequirement */
 export function requireWithdrawableCommunityAccount(standing: Account['standing'] | null | undefined) {
-  requireDecision(standing === 'pending' || standing === 'inactive' ? 'allowed' : 'stale')
+  const isEligibleForWithdrawal = standing === 'pending' || standing === 'inactive'
+  enforceRequirement(isEligibleForWithdrawal, 'stale_state')
 }
 
 /** @policyRequirement */
 export function requireOwnActivationRequest(requestOwner: string | null | undefined, actor: string) {
-  requireDecision(requestOwner === actor ? 'allowed' : 'stale')
+  const isOwnActivationRequest = requestOwner === actor
+  enforceRequirement(isOwnActivationRequest, 'stale_state')
 }
 
 /** @policyRequirement */
 export function requireNotCommunityOwner(
   account: Account | null | undefined, assignment: Staff | null | undefined, revision?: string,
 ): asserts account is Account {
-  if (!account || (revision !== undefined && revision !== account.revision)) requireDecision('stale')
-  requireDecision(assignment?.role === 'owner' ? 'forbidden' : 'allowed')
+  const isCurrentAccount = !!account && (revision === undefined || revision === account.revision)
+  enforceRequirement(isCurrentAccount, 'stale_state')
+
+  const isNotOwner = assignment?.role !== 'owner'
+  enforceRequirement(isNotOwner, 'forbidden')
 }

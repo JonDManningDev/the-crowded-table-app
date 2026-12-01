@@ -1,5 +1,11 @@
 # Decisions and open questions
 
+## Focused policy requirements — accepted 2026-12-01
+
+Prefer focused, composable requirement functions that evaluate loaded facts and enforce their business conditions without a separate `can...` partner. Keep standalone decision functions only where independent, non-throwing evaluation is useful. Name evaluated Boolean conditions in the requirement body; pass an already meaningful Boolean parameter directly. Enforce distinct conditions in order, preserving denial precedence, and combine subconditions when they express one business condition.
+
+Rename the private community helper to `enforceRequirement(condition, failure)`, a TypeScript assertion function. Derive `RequirementFailure` from the single mapping of existing application error codes to HTTP statuses (`missing`: 404, `forbidden`: 403, `stale_state`: 409, `unavailable`: 503). Consolidate the three remaining community decision/requirement pairs. Preserve exported requirement names, fact loaders, service callers, authorization, transaction ordering and HTTP outcomes. This refines the policy evaluation convention in [ADR 0001](adr/0001-api-policy-ownership.md) and documents 23 and 25; result SQL ownership is unchanged. No schema or hosted changes are included.
+
 ## Community command transaction consolidation — accepted 2026-12-01
 
 Merge the two remaining transaction-suffixed community command implementations into their respective staff-permission update and archive service operations. Each operation owns its existing eligible actor transaction callback; preserve tenant scope, locks, fresh authorization facts, mutation ordering, audit batching and results. Keep genuine shared workflow and policy helpers. Use the existing authenticated command pre-commit test barrier for concurrency coverage and direct runtime database tests for missing or incorrect tenant scope. Remove the test-only command exports without aliases. Other transaction-taking functions are outside this checkpoint. No schema, HTTP contract or hosted changes are authorized. Run the complete independent and local verification gates, review the diff and commit this checkpoint separately.
