@@ -117,6 +117,8 @@ Use concise section comments. Place supporting helpers immediately after their r
 
 JSON-schema naming (accepted 2026-11-18): reserve `Schema` in declaration names for exports from `json-schema.ts`. Internal components use purpose-based names such as `profileInput`; helper parameters use names such as `definition`. This naming rule leaves exported contracts and framework/library-owned names intact. See the [decision](08-decisions-and-open-questions.md#json-schema-component-naming--accepted-2026-11-18).
 
+Mechanical enforcement: root ESLint checks case-insensitive schema-bearing binding names across server source (excluding generated database types), permitting named exports in `json-schema.ts` (inline or same-name export lists), direct library names and imports representing exported schemas. Property names are not declaration bindings. Within feature services, policies and types, and the health service, lint rejects direct runtime imports/re-exports and literal dynamic imports of transport schema modules and TypeBox packages; erased type-only references remain allowed. The server-wide type-only import check prevents residual side-effect imports. These checks do not infer transitive dependencies, SQL ownership, or authorization semantics. Root tests run the standards tests, existing fact-loader rule tests and production-client boundary scan.
+
 Sections are navigation aids, not additional plugins or directories.
 
 ### `user-accounts`: 10 operations

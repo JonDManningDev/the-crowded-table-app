@@ -8,13 +8,15 @@
     "server"
   ],
   "scripts": {
-    "test": "npm test -w client",
+    "test": "npm test -w client && npm run test:http -w server && npm run test:standards -w server",
     "dev": "npm run dev -w client",
     "dev:api": "npm run start:hosted-db -w server",
     "dev:local": "npm run dev:local -w client",
     "dev:api:local": "npm start -w server",
     "build": "npm run check -w server && npm run build -w client",
-    "lint": "eslint .",
+    "lint": "eslint . && node server/scripts/check-feature-layout.mjs",
+    "verify": "npm run lint && npm test && npm run build",
+    "verify:local": "npm run test:local -w server && npm run test:types:local -w server && node --test server/tests/policy-catalog-local.test.mjs && node --env-file=server/.env.local supabase/tests/direct_data_api.mjs && node --env-file=server/.env.local server/tests/hosted-policy-local.mjs && npx --yes supabase test db --local && npx --yes supabase db lint --local --schema public,app_private --level warning --fail-on warning",
     "regen:types": "npm run regen:types -w server",
     "preview": "npm run preview -w client",
     "verify:types": "npm run verify:types -w server"
