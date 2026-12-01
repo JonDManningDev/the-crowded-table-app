@@ -642,27 +642,23 @@ function reappointCommunityStaff(db: AppDatabase, requestContext: AuthenticatedC
 }
 
 function updateCommunityStaffPermissions(db: AppDatabase, requestContext: AuthenticatedContext, tenant: string, target: string, permissions: Partial<StaffPermissions>) {
-  return withEligibleActorTransaction(db, requestContext,
-    (tx, auditEvents) => updateCommunityStaffPermissionsInTransaction({ tx, tenant, actor: requestContext.actorId, auditEvents }, target, permissions),
-    { initialTenantId: tenant })
-}
-
-export async function updateCommunityStaffPermissionsInTransaction(c: CommunityTransactionContext, target: string, permissions: Partial<StaffPermissions>) {
-  const { tx, tenant } = c
-  requireActiveCommunity(await lockCommunityLifecycleRoot(tx, tenant))
-  const staff = await loadCommunityStaffFacts(c)
-  requireActiveStaffPermission(staff, 'can_grant_staff')
-  const { account, assignment } = await loadCommunityLifecycleTargetFacts(tx, tenant, target)
-  requireNotCommunityOwner(account, assignment)
-  requireActiveOrPausedStaffAssignment(assignment)
-  requireEditableStaffPermissions(staff.role, permissions)
-  const changes = staffPermissionChanges(assignment, permissions)
-  if (!changes.sets.length) return { outcome: 'already_applied', tenantId: tenant }
-  await sql`update public.tenant_staff_assignments set ${sql.join(changes.sets)}
-    where tenant_id=${tenant} and user_id=${target}`.execute(tx)
-  queueAuditEvent(c, ['staff_account'], target, 'staff_permissions_changed', { permissions: changes.audit })
-  await setStandingAndRestriction(c, target, account.standing, account.restricted)
-  return { outcome: 'saved', tenantId: tenant }
+  return withEligibleActorTransaction(db, requestContext, async (tx, auditEvents) => {
+    const c = { tx, tenant, actor: requestContext.actorId, auditEvents }
+    requireActiveCommunity(await lockCommunityLifecycleRoot(tx, tenant))
+    const staff = await loadCommunityStaffFacts(c)
+    requireActiveStaffPermission(staff, 'can_grant_staff')
+    const { account, assignment } = await loadCommunityLifecycleTargetFacts(tx, tenant, target)
+    requireNotCommunityOwner(account, assignment)
+    requireActiveOrPausedStaffAssignment(assignment)
+    requireEditableStaffPermissions(staff.role, permissions)
+    const changes = staffPermissionChanges(assignment, permissions)
+    if (!changes.sets.length) return { outcome: 'already_applied', tenantId: tenant }
+    await sql`update public.tenant_staff_assignments set ${sql.join(changes.sets)}
+      where tenant_id=${tenant} and user_id=${target}`.execute(tx)
+    queueAuditEvent(c, ['staff_account'], target, 'staff_permissions_changed', { permissions: changes.audit })
+    await setStandingAndRestriction(c, target, account.standing, account.restricted)
+    return { outcome: 'saved', tenantId: tenant }
+  }, { initialTenantId: tenant })
 }
 
 async function setCommunityArchiveStatus(c: CommunityTransactionContext, status: 'active' | 'archived') {
@@ -676,15 +672,12 @@ async function setCommunityArchiveStatus(c: CommunityTransactionContext, status:
 }
 
 function archiveCommunity(db: AppDatabase, requestContext: AuthenticatedContext, tenant: string) {
-  return withEligibleActorTransaction(db, requestContext,
-    (tx, auditEvents) => archiveCommunityInTransaction({ tx, tenant, actor: requestContext.actorId, auditEvents }),
-    { initialTenantId: tenant })
-}
-
-export async function archiveCommunityInTransaction(c: CommunityTransactionContext) {
-  if (!await setCommunityArchiveStatus(c, 'archived')) return { outcome: 'already_applied', tenantId: c.tenant }
-  queueAuditEvent(c, ['community_lifecycle'], null, 'tenants.archive')
-  return { outcome: 'archived', tenantId: c.tenant }
+  return withEligibleActorTransaction(db, requestContext, async (tx, auditEvents) => {
+    const c = { tx, tenant, actor: requestContext.actorId, auditEvents }
+    if (!await setCommunityArchiveStatus(c, 'archived')) return { outcome: 'already_applied', tenantId: tenant }
+    queueAuditEvent(c, ['community_lifecycle'], null, 'tenants.archive')
+    return { outcome: 'archived', tenantId: tenant }
+  }, { initialTenantId: tenant })
 }
 
 function restoreCommunity(db: AppDatabase, requestContext: AuthenticatedContext, tenant: string) {

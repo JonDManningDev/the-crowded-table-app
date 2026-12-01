@@ -3,7 +3,7 @@ import { randomUUID, randomBytes } from 'node:crypto'
 import pg from 'pg'
 import { Kysely, PostgresDialect, PostgresQueryCompiler, sql } from 'kysely'
 import { withEligibleActorTransaction } from '../../src/database.ts'
-import { archiveCommunityInTransaction, updateCommunityStaffPermissionsInTransaction, ownCommunityPreferences, configurationSettings } from '../../src/features/communities/service.ts'
+import { ownCommunityPreferences, configurationSettings } from '../../src/features/communities/service.ts'
 import { buildApi } from '../../src/app.ts'
 import { verifyBearer } from '../../src/token-verifier.ts'
 import { directoryCursors } from '../../src/directory-cursors.ts'
@@ -135,8 +135,9 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   console.log('PASS account-ID block and profile withholding independent of discoverability')
 
   await command(owner, { kind: 'permissions', target: member.id, permissions: { can_manage_settings: true } })
-  await race(owner, (tx, auditEvents) => archiveCommunityInTransaction({ tx, actor: owner.id, tenant, auditEvents }),
-    () => settings(member, { pause_community_events: true }, 403), { initialTenantId: tenant })
+  await observeRace(holdCommunityCommandBeforeCommit({ endpoint, verify, tenant, actor: owner,
+    command: { kind: 'archive', archived: true }, expectedOutcome: 'archived' }),
+    () => settings(member, { pause_community_events: true }, 403))
   await http(member, path + '/accounts/' + member.id + '/profile', 'GET', undefined, 404)
   const archived = await transaction(member, async tx => {
     await sql`select set_config('ct.tenant_id',${tenant},true)`.execute(tx)
@@ -150,8 +151,9 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   await command(owner, { kind: 'archive', archived: false })
   await settings(owner, { pause_community_events: false })
   const revoke = { kind: 'permissions', target: member.id, permissions: { can_manage_settings: false } }
-  await race(owner, (tx, auditEvents) => updateCommunityStaffPermissionsInTransaction({ tx, actor: owner.id, tenant, auditEvents }, revoke.target, revoke.permissions),
-    () => settings(member, { pause_community_events: true }, 403), { initialTenantId: tenant })
+  await observeRace(holdCommunityCommandBeforeCommit({ endpoint, verify, tenant, actor: owner,
+    command: revoke, expectedOutcome: 'saved' }),
+    () => settings(member, { pause_community_events: true }, 403))
   await command(owner, { ...revoke, permissions: { can_manage_settings: true } })
   await race(member, (tx, auditEvents) => configurationSettings(tx, member.id, tenant, { pause_community_events: true }, auditEvents),
     () => command(owner, revoke), { initialTenantId: tenant })

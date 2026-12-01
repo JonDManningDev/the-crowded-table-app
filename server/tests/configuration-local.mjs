@@ -5,12 +5,13 @@ import pg from 'pg'
 import { createClient } from '@supabase/supabase-js'
 import { sql } from 'kysely'
 import { withEligibleActorTransaction, connectDatabase } from '../src/database.ts'
-import { configurationDetails, configurationSettings, configurationCopy, archiveCommunityInTransaction, readConfigurationDetails } from '../src/features/communities/service.ts'
+import { configurationDetails, configurationSettings, configurationCopy, readConfigurationDetails } from '../src/features/communities/service.ts'
 import { copySlots, staffFlags } from '../src/features/communities/types.ts'
 import { loadCommunityManagementFacts } from '../src/features/communities/policies.ts'
 import { buildApi } from '../src/app.ts'
 import { verifyBearer } from '../src/token-verifier.ts'
 import { localStack } from '../../supabase/tests/local-stack.mjs'
+import { holdCommunityCommandBeforeCommit } from './helpers/community-command-race.mjs'
 
 const local = localStack()
 const endpoint = new URL(process.env.DATABASE_URL)
@@ -25,7 +26,8 @@ const apiDb = db.withPlugin({
     return result
   },
 })
-const app = buildApi({ db: apiDb, verify: verifyBearer(local.API_URL, local.ANON_KEY, local.issuer), cursors: directoryCursors(randomBytes(32).toString('hex')), cleanup: () => db.destroy() })
+const verify = verifyBearer(local.API_URL, local.ANON_KEY, local.issuer)
+const app = buildApi({ db: apiDb, verify, cursors: directoryCursors(randomBytes(32).toString('hex')), cleanup: () => db.destroy() })
 const admin = new pg.Client({ connectionString: local.DB_URL })
 const authOptions = { auth: { persistSession: false, autoRefreshToken: false } }
 const authAdmin = createClient(local.API_URL, local.SERVICE_ROLE_KEY, authOptions).auth.admin
@@ -405,17 +407,23 @@ try {
   }, { initialTenantId: tenant })
   await cmd(owner,{kind:'archive',archived:false})
   const beforeArchive=await count()
-  await cmd(owner,{kind:'archive',archived:true})
-  await cmd(owner,{kind:'archive',archived:true})
+  const lifecycleEvents=async()=>(await admin.query(`select id,action,target_user_id,created_by,categories,details,reason,content_key
+    from public.tenant_admin_actions where tenant_id=$1 and action in ('tenants.archive','tenants.restore') order by action`,[tenant])).rows
+  const beforeLifecycle=new Set((await lifecycleEvents()).map(row=>row.id))
+  assert.equal((await cmd(owner,{kind:'archive',archived:true})).outcome,'archived')
+  assert.equal((await cmd(owner,{kind:'archive',archived:true})).outcome,'already_applied')
   for(const actor of [member,editor,settings,pending,outsider]) {
     await cmd(actor,{kind:'archive',archived:false},403)
     await details(actor,{name:'Archived denial'},403)
     await config(actor,{auto_approve_users:true},403)
     await copy(actor,'community.hero.heading','Archived denial',403)
   }
-  await cmd(owner,{kind:'archive',archived:false})
-  await cmd(owner,{kind:'archive',archived:false})
+  assert.equal((await cmd(owner,{kind:'archive',archived:false})).outcome,'active')
+  assert.equal((await cmd(owner,{kind:'archive',archived:false})).outcome,'already_applied')
   assert.equal(await count(),beforeArchive+2,'archive/restore no-ops preserve one event per change')
+  assert.deepEqual((await lifecycleEvents()).filter(row=>!beforeLifecycle.has(row.id)).map(({id,...event})=>event),
+    ['tenants.archive','tenants.restore'].map(action=>({action,target_user_id:null,created_by:owner.id,
+      categories:['community_lifecycle'],details:{},reason:null,content_key:null})))
   assert.equal((await landing()).name,'Archived owner detail')
   assert.equal((await landing()).overrides.find(r=>r.content_key==='community.hero.heading').text_value,'Archived owner copy')
 
@@ -442,34 +450,43 @@ try {
   await config(settings,{pause_community_events:false},403)
   // Real runtime transactions on either side of a root lock, with competing
   // operations sent over HTTP. Archive and copy decisions reload after waits.
-  async function committedBefore(work,compete,options) {
+  function holdConfigurationWork(work) {
     let unlock,entered
     const gate=new Promise(resolve=>{unlock=resolve}),started=new Promise(resolve=>{entered=resolve})
     const transaction=withEligibleActorTransaction(db, { actorId: owner.id, requestId: randomUUID() },async (tx, auditEvents)=>{
       await work(tx, auditEvents)
-      entered((await sql`select pg_backend_pid() as pid`.execute(tx)).rows[0].pid)
+      entered((await sql`select pg_backend_pid() as pid`.execute(tx)).rows[0])
       await gate
-    }, options)
-    const holder=await Promise.race([started,transaction.then(()=>{throw Error('writer exited before barrier')})])
-    const competing=compete();competing.catch(()=>{})
+    }, { initialTenantId: tenant })
+    const beforeCommit=Promise.race([started,transaction.then(()=>{throw Error('writer exited before barrier')})])
+    return { beforeCommit, release: unlock, done: transaction }
+  }
+  async function committedBefore({beforeCommit,release,done},compete) {
+    let competing
     try {
+      const {pid}=await beforeCommit
+      competing=compete();competing.catch(()=>{})
       const deadline=Date.now()+1800
-      while(!(await admin.query('select exists(select from pg_stat_activity where $1=any(pg_blocking_pids(pid))) as waiting',[holder])).rows[0].waiting) {
+      while(!(await admin.query('select exists(select from pg_stat_activity where $1=any(pg_blocking_pids(pid))) as waiting',[pid])).rows[0].waiting) {
         assert.ok(Date.now()<deadline,'competing archive/copy operation must wait for root holder')
         await new Promise(resolve=>setTimeout(resolve,10))
       }
-    } finally {unlock()}
-    await transaction
+    } finally {
+      release()
+      await Promise.allSettled([done,competing])
+      await done
+    }
     return competing
   }
   await committedBefore(
-    (tx, auditEvents) => configurationCopy(tx,owner.id,tenant,{key:'community.hero.heading',text:'Committed before archive'}, auditEvents),
-    ()=>cmd(owner,{kind:'archive',archived:true}), { initialTenantId: tenant })
+    holdConfigurationWork((tx, auditEvents) => configurationCopy(tx,owner.id,tenant,{key:'community.hero.heading',text:'Committed before archive'}, auditEvents)),
+    ()=>cmd(owner,{kind:'archive',archived:true}))
   assert.equal((await copy(owner)).rows.find(r=>r.content_key==='community.hero.heading').text_value,'Committed before archive')
   await cmd(owner,{kind:'archive',archived:false})
   await committedBefore(
-    (tx, auditEvents) => archiveCommunityInTransaction({ tx, actor: owner.id, tenant, auditEvents }),
-    ()=>copy(editor,'community.hero.heading','Stale pre-archive authority',403), { initialTenantId: tenant })
+    holdCommunityCommandBeforeCommit({ endpoint: endpoint.href, verify, tenant, actor: owner,
+      command: { kind: 'archive', archived: true }, expectedOutcome: 'archived', localDiagnostics: true }),
+    ()=>copy(editor,'community.hero.heading','Stale pre-archive authority',403))
   assert.equal((await copy(owner)).rows.find(r=>r.content_key==='community.hero.heading').text_value,'Committed before archive')
   await cmd(owner,{kind:'archive',archived:false})
   // Two real runtime transactions upgrade the same SHARE lock. PostgreSQL

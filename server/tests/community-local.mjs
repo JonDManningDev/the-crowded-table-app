@@ -5,7 +5,6 @@ import pg from 'pg'
 import { createClient } from '@supabase/supabase-js'
 import { sql } from 'kysely'
 import { withEligibleActorTransaction, connectDatabase } from '../src/database.ts'
-import { archiveCommunityInTransaction } from '../src/features/communities/service.ts'
 import { buildApi } from '../src/app.ts'
 import { verifyBearer } from '../src/token-verifier.ts'
 import { localStack } from '../../supabase/tests/local-stack.mjs'
@@ -113,9 +112,15 @@ try {
   await readOwnCommunityEntryRequest(member, another, 404)
   await readOwnCommunityEntryRequest(member, randomUUID(), 404)
   let state = await review(member, member.id)
+  // Tenant scope is a database write safeguard, independent of the command implementation.
+  const archiveState = async () => (await admin.query(`select operational_status,
+    (select count(*) from public.tenant_admin_actions where tenant_id=$1 and action='tenants.archive') as archive_events
+    from public.tenants where id=$1`, [tenant])).rows[0]
+  const beforeInvalidScope = await archiveState()
   for (const options of [undefined, { initialTenantId: another }]) {
     await assert.rejects(withEligibleActorTransaction(db, { actorId: owner.id, requestId: randomUUID() },
-      (tx, auditEvents) => archiveCommunityInTransaction({ tx, actor: owner.id, tenant, auditEvents }), options), { code: '42501' })
+      tx => sql`update public.tenants set operational_status='archived' where id=${tenant}`.execute(tx), options), { code: '42501' })
+    assert.deepEqual(await archiveState(), beforeInvalidScope)
   }
   assert.equal((await readOwnCommunityEntryRequest(member)).request.request_id, second.requestId)
   await cmd(other, { kind: 'approve', requestId: second.requestId, revision: state.revision }, 403)
@@ -145,9 +150,16 @@ try {
   assert.deepEqual(candidate,{ tenant_id:tenant,user_id:member.id,standing:'approved',display_name:'Member',staff_status:null,staff_role:null })
   await cmd(owner, { kind: 'grant', target: member.id })
   await cmd(owner, { kind: 'grant', target: member.id }, 409)
-  await cmd(owner, { kind: 'permissions', target: member.id, permissions: { can_grant_staff: true } })
+  const grantPermission = { kind: 'permissions', target: member.id, permissions: { can_grant_staff: true } }
+  assert.equal((await cmd(owner, grantPermission)).outcome, 'saved')
+  assert.equal((await cmd(owner, grantPermission)).outcome, 'already_applied')
   await cmd(member, { kind: 'archive', archived: true }, 403)
   await cmd(member, { kind: 'permissions', target: member.id, permissions: { can_manage_settings: true, can_audit_staff_accounts: true } }, 403)
+  const permissionAudit = await admin.query(`select target_user_id,created_by,categories,details,reason,content_key
+    from public.tenant_admin_actions where tenant_id=$1 and action='staff_permissions_changed'`, [tenant])
+  assert.deepEqual(permissionAudit.rows, [{ target_user_id: member.id, created_by: owner.id,
+    categories: ['staff_account'], details: { permissions: { can_grant_staff: { before: false, after: true } } },
+    reason: null, content_key: null }])
   await cmd(member, { kind: 'deactivate' })
   assert.equal((await cmd(member, { kind: 'deactivate' })).outcome, 'already_applied')
   await cmd(member, { kind: 'reactivate' })
