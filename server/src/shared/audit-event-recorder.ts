@@ -14,9 +14,10 @@ export type AuditEvent = {
 }
 
 export function queueAuditEvent({ auditEvents, tenant }: { auditEvents: AuditEvent[]; tenant: string },
-  categories: [AuditCategory, ...AuditCategory[]], user: string | null, action: string,
+  categories: [AuditCategory, ...AuditCategory[]], actor: string | null, action: string,
   details: Record<string, unknown> = {}, reason?: string, contentKey: string | null = null) {
-  auditEvents.push({ tenant_id: tenant, target_user_id: user, action, categories,
+
+  auditEvents.push({ tenant_id: tenant, target_user_id: actor, action, categories,
     details: JSON.stringify(details), reason: reason?.trim() || null, content_key: contentKey })
 }
 

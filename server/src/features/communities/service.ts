@@ -432,10 +432,9 @@ function reactivateOwnCommunityAccount(db: AppDatabase, requestContext: Authenti
   }, { initialTenantId: tenant })
 }
 
-async function deleteCommunityEntryRequest({ tx, tenant }: CommunityTransactionContext, user: string, requestId: string, expectedKind?: PendingEntryRequest['kind']) {
-  const kindFilter = expectedKind === undefined ? sql`` : sql` and kind=${expectedKind}`
+async function deleteCommunityEntryRequest({ tx, tenant }: CommunityTransactionContext, user: string, requestId: string) {
   const deletedRequest = (await sql<PendingEntryRequest>`delete from app_private.community_account_requests
-    where tenant_id=${tenant} and user_id=${user} and id=${requestId}${kindFilter} returning id,kind,user_id`.execute(tx)).rows[0]
+    where tenant_id=${tenant} and user_id=${user} and id=${requestId} returning id,kind,user_id`.execute(tx)).rows[0]
   if (!deletedRequest) throw new ApplicationError(409, 'Stale state: Could no longer find request to be deleted.')
   return deletedRequest
 }
@@ -451,12 +450,12 @@ function withdrawCommunityEntryRequest(db: AppDatabase, requestContext: Authenti
     requireWithdrawableCommunityAccount(facts?.standing)
 
     const deletedRequest = await deleteCommunityEntryRequest(transactionContext, actor, requestId)
-    const reactivation = deletedRequest.kind === 'reactivation'
-    const changedRows = await setStandingAndRestriction(transactionContext, actor, 'inactive', reactivation)
+    const wasReactivation = deletedRequest.kind === 'reactivation'
+    const changedRows = await setStandingAndRestriction(transactionContext, actor, 'inactive', wasReactivation)
 
     if (changedRows.numAffectedRows !== 1n) throw new ApplicationError(404, 'missing')
 
-    const action = reactivation ? 'community_reactivation_withdrawn' : 'community_join_withdrawn'
+    const action = wasReactivation ? 'community_reactivation_withdrawn' : 'community_join_withdrawn'
     queueAuditEvent(transactionContext, ['community_account'], actor, action, { request_id: deletedRequest.id })
 
     return { outcome: action, tenantId: tenant }
@@ -477,7 +476,7 @@ function approveJoinCommunityRequest(db: AppDatabase, requestContext: Authentica
     requireEligibleJoinRequest(joinFacts, revision)
 
     const { request } = joinFacts
-    const deletedRequest = await deleteCommunityEntryRequest(transactionContext, request.user_id, request.id, 'join')
+    const deletedRequest = await deleteCommunityEntryRequest(transactionContext, request.user_id, request.id)
 
     await setStandingAndRestriction(transactionContext, request.user_id, 'approved')
     queueAuditEvent(transactionContext, ['community_account'], request.user_id, 'community_approved', { request_id: deletedRequest.id })
