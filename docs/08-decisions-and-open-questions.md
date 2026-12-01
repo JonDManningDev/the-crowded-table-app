@@ -1,5 +1,9 @@
 # Decisions and open questions
 
+## State conflict error code — accepted 2026-12-01
+
+Rename the application error code `stale_state` to `state_conflict` (HTTP 409). A conflict means that the current facts are incompatible with the requested operation; it does not establish that the request was ever valid or that the facts have subsequently changed. Use the same code when an exact community entry request is no longer available to consume. Retain all existing authorization checks, denial precedence, HTTP statuses, error response shapes and privacy boundaries, including nondisclosure of other users' requests. Do not distinguish revision mismatches with a separate stale-request code or introduce a compatibility alias. Update the existing error-code expectations and verify the reviewed HTTP registration/schema baseline without regenerating it. This supersedes only the previous failure-code spelling in the focused policy requirements decision; no schema or hosted changes are included.
+
 ## Focused policy requirements — accepted 2026-12-01
 
 Prefer focused, composable requirement functions that evaluate loaded facts and enforce their business conditions without a separate `can...` partner. Keep standalone decision functions only where independent, non-throwing evaluation is useful. Name evaluated Boolean conditions in the requirement body; pass an already meaningful Boolean parameter directly. Enforce distinct conditions in order, preserving denial precedence, and combine subconditions when they express one business condition.

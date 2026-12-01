@@ -280,12 +280,29 @@ test('public missing landing/directory map to 404 while a visible empty director
   assert.deepEqual(response.json(), { rows: [], next: null })
 })
 
+test('community entry withdrawal returns the same state conflict for incompatible facts and a missing delete result', async t => {
+  const h = createHttpHarness(t)
+  const input = { method: 'POST', url: `${community}/commands`, headers: authorization,
+    payload: { kind: 'withdraw', requestId: targetId } }
+  const cases = [
+    [[{ operational_status: 'active', user_id: null, standing: null }]],
+    [[{ operational_status: 'active', user_id: actorId, standing: 'approved' }]],
+    [[{ operational_status: 'active', user_id: actorId, standing: 'pending' }], []],
+  ]
+  for (const results of cases) {
+    const before = h.queries.length
+    h.eligible(...results)
+    errorResponse(h, await h.app.inject(input), 409, 'state_conflict')
+    assert.equal(h.queries.length - before, results.length + 1)
+  }
+})
+
 test('root error translation preserves application, PostgreSQL, 4xx and unexpected outcomes and safe logging', async t => {
   const h = createHttpHarness(t)
   const logs = []
   t.mock.method(console, 'error', (...args) => logs.push(args))
   const cases = [
-    ...[[400, 'invalid_command'], [403, 'forbidden'], [404, 'missing'], [409, 'stale_state']]
+    ...[[400, 'invalid_command'], [403, 'forbidden'], [404, 'missing'], [409, 'state_conflict']]
       .map(([status, code]) => [new ApplicationError(status, code), status, code]),
     ...['23514', '22023'].flatMap(code => [
       [Object.assign(new Error('invalid_timezone'), { code }), 400, 'invalid_timezone'],
@@ -376,11 +393,11 @@ test('a retry checks current eligibility and returns the existing denial without
   assert.equal(h.queries.filter(query => query.sql.includes('begin_actor_context')).length, 2)
 })
 
-test('business, stale, arbitrary SQL and unconfirmed transport errors are never replayed', async t => {
+test('business, state conflict, arbitrary SQL and unconfirmed transport errors are never replayed', async t => {
   t.mock.method(console, 'error', () => {})
   for (const [failure, status, code] of [
     [new ApplicationError(403, 'forbidden'), 403, 'forbidden'],
-    [new ApplicationError(409, 'stale_state'), 409, 'stale_state'],
+    [new ApplicationError(409, 'state_conflict'), 409, 'state_conflict'],
     [databaseFailure('23505'), 503, 'unavailable'],
     [Object.assign(new Error('lost connection'), { code: 'ECONNRESET' }), 503, 'unavailable'],
     [Object.assign(new Error('unconfirmed SQLSTATE'), { code: '40001' }), 503, 'unavailable'],

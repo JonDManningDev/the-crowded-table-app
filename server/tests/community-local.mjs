@@ -101,7 +101,7 @@ try {
   } finally { await admin.query('rollback') }
   const first = await cmd(member, join)
   assert.equal((await cmd(member, join)).outcome, 'already_applied')
-  assert.equal((await cmd(other, { kind: 'withdraw', requestId: first.requestId }, 409)).code, 'stale_state')
+  assert.equal((await cmd(other, { kind: 'withdraw', requestId: first.requestId }, 409)).code, 'state_conflict')
   await cmd(member, { kind: 'withdraw', requestId: first.requestId })
   assert.equal((await cmd(member, join)).outcome, 'reactivation_required')
   const second = await cmd(member, { kind: 'reactivate' })
@@ -126,7 +126,7 @@ try {
   await cmd(other, { kind: 'approve', requestId: second.requestId, revision: state.revision }, 403)
   await cmd(owner, { kind: 'approve', requestId: first.requestId, revision: state.revision }, 409)
   const staleRevision = await cmd(owner, { kind: 'approve', requestId: second.requestId, revision: randomUUID() }, 409)
-  assert.equal(staleRevision.code, 'stale_state')
+  assert.equal(staleRevision.code, 'state_conflict')
   assert.equal((await readOwnCommunityEntryRequest(member)).request.request_id, second.requestId)
   await admin.query("update auth.users set banned_until=now()+interval '1 hour' where id=$1",[member.id])
   await cmd(owner, { kind: 'approve', requestId: second.requestId, revision: state.revision })
@@ -269,7 +269,7 @@ try {
   assert.equal((await cmd(member,{kind:'reactivate'})).outcome,'approved')
   await cmd(owner,{kind:'deactivate'},403)
   assert.equal((await cmd(owner, join)).outcome, 'already_applied')
-  assert.equal((await cmd(owner, { kind: 'reactivate' }, 409)).code, 'stale_state')
+  assert.equal((await cmd(owner, { kind: 'reactivate' }, 409)).code, 'state_conflict')
   assert.deepEqual(await readOwnCommunityEntryRequest(owner), { request: null })
   for (const standing of ['pending', 'suspended', 'inactive']) {
     await assert.rejects(withEligibleActorTransaction(db, { actorId: owner.id, requestId: randomUUID() },
@@ -391,14 +391,14 @@ try {
     () => cmd(waitingMember, { kind: 'withdraw', requestId: older.requestId }),
     () => cmd(owner, { kind: 'approve', requestId: older.requestId, revision: previousRevision }, 409))
   assert.equal(withdrawal.outcome, 'community_join_withdrawn')
-  assert.equal(staleApproval.code, 'stale_state')
+  assert.equal(staleApproval.code, 'state_conflict')
   assert.deepEqual(await readOwnCommunityEntryRequest(waitingMember), { request: null })
 
   const fresh = await cmd(waitingMember, { kind: 'reactivate' })
   assert.notEqual(fresh.requestId, older.requestId)
   const freshReview = await review(waitingMember, waitingMember.id)
   assert.equal(freshReview.request_id, fresh.requestId)
-  assert.equal((await cmd(owner, { kind: 'approve', requestId: older.requestId, revision: freshReview.revision }, 409)).code, 'stale_state')
+  assert.equal((await cmd(owner, { kind: 'approve', requestId: older.requestId, revision: freshReview.revision }, 409)).code, 'state_conflict')
   assert.deepEqual(await review(waitingMember, waitingMember.id), freshReview)
 
   const approvedApplicant = await user()
@@ -408,7 +408,7 @@ try {
     () => cmd(owner, { kind: 'approve', requestId: pendingApproval.requestId, revision: approvalReview.revision }),
     () => cmd(approvedApplicant, { kind: 'withdraw', requestId: pendingApproval.requestId }, 409))
   assert.equal(approval.outcome, 'community_approved')
-  assert.equal(staleWithdrawal.code, 'stale_state')
+  assert.equal(staleWithdrawal.code, 'state_conflict')
   const approvedReview = await review(approvedApplicant, approvedApplicant.id)
   assert.equal(approvedReview.standing, 'approved')
 

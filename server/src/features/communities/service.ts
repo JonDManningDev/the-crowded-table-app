@@ -435,7 +435,7 @@ function reactivateOwnCommunityAccount(db: AppDatabase, requestContext: Authenti
 async function deleteCommunityEntryRequest({ tx, tenant }: CommunityTransactionContext, user: string, requestId: string) {
   const deletedRequest = (await sql<PendingEntryRequest>`delete from app_private.community_account_requests
     where tenant_id=${tenant} and user_id=${user} and id=${requestId} returning id,kind,user_id`.execute(tx)).rows[0]
-  if (!deletedRequest) throw new ApplicationError(409, 'Stale state: Could no longer find request to be deleted.')
+  if (!deletedRequest) throw new ApplicationError(409, 'state_conflict')
   return deletedRequest
 }
 

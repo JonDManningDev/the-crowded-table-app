@@ -158,12 +158,12 @@ test('real local operations retry with fresh authorization and one committed out
       assert.equal(denied.queries.some(locksTargetAccount), false)
       assert.equal(denied.queries.some(locksTargetAuth), false)
 
-      const stale = await faulted(owner, path + '/commands', { kind: 'grant', target: manager.id }, noFault, 409)
-      assert.equal(stale.value.code, 'stale_state')
-      assert.equal(stale.queries.some(locksTargetAccount), true)
-      assert.equal(stale.queries.some(locksTargetAuth), false)
+      const conflict = await faulted(owner, path + '/commands', { kind: 'grant', target: manager.id }, noFault, 409)
+      assert.equal(conflict.value.code, 'state_conflict')
+      assert.equal(conflict.queries.some(locksTargetAccount), true)
+      assert.equal(conflict.queries.some(locksTargetAuth), false)
       assert.deepEqual(await events(denied.operation), [])
-      assert.deepEqual(await events(stale.operation), [])
+      assert.deepEqual(await events(conflict.operation), [])
     })
 
     await t.test('configuration reads use four submissions and a genuine details write uses eight', async () => {
@@ -376,7 +376,7 @@ test('real local operations retry with fresh authorization and one committed out
         { match: /insert into "tenant_admin_actions"/, codes: ['40001'], afterRollback: () =>
           command(owner, { kind: 'approve', requestId: input.requestId, revision: review.revision }) }, 409)
       assert.equal(result.attempts, 2)
-      assert.equal(result.value.code, 'stale_state')
+      assert.equal(result.value.code, 'state_conflict')
       assert.deepEqual(await events(result.operation), [])
       const replay = await faulted(member, path + '/commands', input, { match: /never/, codes: [] }, 409)
       assert.equal(replay.attempts, 1)

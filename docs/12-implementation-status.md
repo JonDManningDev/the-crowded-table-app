@@ -1,5 +1,11 @@
 # Account and navigation implementation audit — 2026-10-16
 
+## State conflict error code — locally verified 2026-12-01
+
+The [accepted error-code refinement](08-decisions-and-open-questions.md#state-conflict-error-code--accepted-2026-12-01) is implemented: all twelve community requirement call sites and the missing entry-request deletion result emit HTTP 409 `state_conflict`. The focused HTTP test covers absent own request, incompatible standing and an empty deletion result with the same non-revealing response. Existing real Auth/HTTP assertions cover an owner who cannot reactivate, revision mismatch, request ownership and concurrent approval/withdrawal in both orders. Exact normalized source comparison confirms that the only production changes are the error-code substitutions; no old code remains in runtime or tests. The reviewed HTTP registration/schema fixture is unchanged.
+
+`npm.cmd run verify` and the final `npm.cmd run verify:local` passed with authorized local access, including 279 client tests, HTTP/standards suites, type checks, build, all nine real Auth/HTTP suites, seven context and 22 retry checks, type/catalog verification, 51 PostgREST checks, focused local policy scenarios, 266 pgTAP assertions and SQL lint. An initial local run identified a remaining reference to a renamed test variable; the reference was corrected and focused retry, focused lint and the complete local gate passed. Scoped diff review confirms unchanged authorization, status, privacy and transaction behavior. No migration, hosted verification or deployment was performed.
+
 ## Focused policy requirements — locally verified 2026-12-01
 
 The [accepted requirement convention](08-decisions-and-open-questions.md#focused-policy-requirements--accepted-2026-12-01) is implemented in `server/src/features/communities/policies.ts`. All 21 exported requirement functions remain; the three redundant `can...` functions and `Decision`/`requireDecision` are removed. Named Boolean conditions feed the private `enforceRequirement` assertion and its four-code HTTP status map. Existing fact loaders, queries, services, HTTP baseline, database schema and transaction coordination are unchanged.

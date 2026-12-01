@@ -84,7 +84,7 @@ test('typed eligibility denial maps to 403 without unexpected-error logging', as
 })
 
 test('application exceptions propagate unchanged and roll back work on the same transaction', async t => {
-  const failure = new ApplicationError(409, 'stale_state')
+  const failure = new ApplicationError(409, 'state_conflict')
   const h = transactionDatabase(t, [[{ allowed: true }], []])
   await assert.rejects(withEligibleActorTransaction(h.db, context, async tx => {
     await sql`select 42`.execute(tx)

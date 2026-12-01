@@ -18,7 +18,7 @@ type CommunityManagementFacts = {
 const requirementFailureStatusCodes = {
   missing: 404,
   forbidden: 403,
-  stale_state: 409,
+  state_conflict: 409,
   unavailable: 503,
 } as const
 
@@ -184,7 +184,7 @@ export function requireEligibleJoinRequest(
   const account = facts?.account
   const isEligibleJoinRequest = facts?.request.kind === 'join' && !!account && account.revision === revision
     && account.standing === 'pending' && !account.restricted && !account.previouslyApproved
-  enforceRequirement(isEligibleJoinRequest, 'stale_state')
+  enforceRequirement(isEligibleJoinRequest, 'state_conflict')
 }
 
 /** @policyRequirement */
@@ -220,12 +220,12 @@ export function requireCanDisciplineStaffAccount(actor: Staff, target: Staff | u
 /** @policyRequirement */
 export function requireSuspendableCommunityAccount(standing: Account['standing']) {
   const isEligibleForSuspension = standing === 'approved' || standing === 'suspended'
-  enforceRequirement(isEligibleForSuspension, 'stale_state')
+  enforceRequirement(isEligibleForSuspension, 'state_conflict')
 }
 
 /** @policyRequirement */
 export function requireRestrictedCommunityAccount(hasDisciplinaryRestriction: boolean) {
-  enforceRequirement(hasDisciplinaryRestriction, 'stale_state')
+  enforceRequirement(hasDisciplinaryRestriction, 'state_conflict')
 }
 
 /** @policyRequirement */
@@ -256,12 +256,12 @@ export function requireCanEditConfiguration(facts: CommunityManagementFacts, kin
 /** @policyRequirement */
 export function requireNewStaffAssignment(standing: Account['standing'], assignment: Staff | undefined) {
   const isEligibleForNewStaffAssignment = standing === 'approved' && !assignment
-  enforceRequirement(isEligibleForNewStaffAssignment, 'stale_state')
+  enforceRequirement(isEligibleForNewStaffAssignment, 'state_conflict')
 }
 
 /** @policyRequirement */
 export function requireEligibleStaffGrantTarget(isAuthEligible: boolean) {
-  enforceRequirement(isAuthEligible, 'stale_state')
+  enforceRequirement(isAuthEligible, 'state_conflict')
 }
 
 /** @policyRequirement */
@@ -269,7 +269,7 @@ export function requireResumableStaffAssignment(
   standing: Account['standing'], assignment: Staff | undefined, isSelf: boolean,
 ): asserts assignment is Staff {
   const isEligibleForStaffResumption = !isSelf && standing === 'approved' && assignment?.status === 'paused'
-  enforceRequirement(isEligibleForStaffResumption, 'stale_state')
+  enforceRequirement(isEligibleForStaffResumption, 'state_conflict')
 }
 
 /** @policyRequirement */
@@ -277,13 +277,13 @@ export function requireReappointableStaffAssignment(
   standing: Account['standing'], assignment: Staff | undefined,
 ): asserts assignment is Staff {
   const isEligibleForStaffReappointment = standing === 'approved' && assignment?.status === 'revoked'
-  enforceRequirement(isEligibleForStaffReappointment, 'stale_state')
+  enforceRequirement(isEligibleForStaffReappointment, 'state_conflict')
 }
 
 /** @policyRequirement */
 export function requireActiveOrPausedStaffAssignment(assignment: Staff | undefined): asserts assignment is Staff {
   const isActiveOrPausedAssignment = assignment?.status === 'active' || assignment?.status === 'paused'
-  enforceRequirement(isActiveOrPausedAssignment, 'stale_state')
+  enforceRequirement(isActiveOrPausedAssignment, 'state_conflict')
 }
 
 /** @policyRequirement */
@@ -312,19 +312,19 @@ export function requireCanManageParticipantPermissions(facts: CommunityManagemen
 /** @policyRequirement */
 export function requireInactiveCommunityAccount(account: Account | undefined): asserts account is Account {
   const isAccountInactive = account?.standing === 'inactive'
-  enforceRequirement(isAccountInactive, 'stale_state')
+  enforceRequirement(isAccountInactive, 'state_conflict')
 }
 
 /** @policyRequirement */
 export function requireWithdrawableCommunityAccount(standing: Account['standing'] | null | undefined) {
   const isEligibleForWithdrawal = standing === 'pending' || standing === 'inactive'
-  enforceRequirement(isEligibleForWithdrawal, 'stale_state')
+  enforceRequirement(isEligibleForWithdrawal, 'state_conflict')
 }
 
 /** @policyRequirement */
 export function requireOwnActivationRequest(requestOwner: string | null | undefined, actor: string) {
   const isOwnActivationRequest = requestOwner === actor
-  enforceRequirement(isOwnActivationRequest, 'stale_state')
+  enforceRequirement(isOwnActivationRequest, 'state_conflict')
 }
 
 /** @policyRequirement */
@@ -332,7 +332,7 @@ export function requireNotCommunityOwner(
   account: Account | null | undefined, assignment: Staff | null | undefined, revision?: string,
 ): asserts account is Account {
   const isCurrentAccount = !!account && (revision === undefined || revision === account.revision)
-  enforceRequirement(isCurrentAccount, 'stale_state')
+  enforceRequirement(isCurrentAccount, 'state_conflict')
 
   const isNotOwner = assignment?.role !== 'owner'
   enforceRequirement(isNotOwner, 'forbidden')
