@@ -333,10 +333,10 @@ test('directory and exact/owner facts retain ordered projections and bound param
     if (name === 'memberDirectory') {
       const [, ...featureQueries] = h.queries.slice(queryStart)
       assert.equal(featureQueries.length, 1)
-      const projections = [...query.sql.matchAll(/jsonb_build_object\((.*?)\)/g)].map(match =>
+      const projections = [...query.sql.matchAll(/json_build_object\((.*?)\)/g)].map(match =>
         match[1].replace(/\$(\d+)/g, (_, position) => query.parameters[Number(position) - 1]))
-      assert.deepEqual(projections, [facts.map(key => `${key}::text, "c"."${key}"`).join(', '),
-        "'display_name',p.display_name"])
+      assert.deepEqual(projections, [facts.map(key => `'${key}', "c"."${key}"`).join(', '),
+        `'display_name', "p"."display_name"`])
       assert.ok(query.parameters.includes(actorId))
       assert.ok(query.parameters.includes(tenantId))
     } else {

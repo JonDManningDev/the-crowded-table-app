@@ -65,7 +65,6 @@ export type CommunityPreferences = {
 }
 export const communityPreferenceFields = ['show_global_profile','allow_direct_messages','allow_private_invitations'] as const
 export type AccountParams = { tenantId: string; userId: string }
-export type AccountStanding = { standing: string }
 
 // Configuration and copy
 export const settingFields = ['auto_approve_users','pause_community_events','allow_public_directory_visibility'] as const
@@ -98,7 +97,7 @@ export type AccountFacts = {
   created_at: Date; updated_at: Date; created_by: string | null; updated_by: string | null
 }
 export type RoleBadge = 'owner' | 'admin' | null
-// jsonb_build_object timestamps are strings; top-level pg timestamps are Dates.
+// JSON projection timestamps are strings; top-level pg timestamps are Dates.
 type JsonAccountFacts = Omit<AccountFacts, 'created_at' | 'updated_at' | 'first_approved_at'> & {
   created_at: string; updated_at: string; first_approved_at: string | null
 }

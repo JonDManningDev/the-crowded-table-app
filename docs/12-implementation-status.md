@@ -1,5 +1,11 @@
 # Account and navigation implementation audit — 2026-10-16
 
+## Typed community service queries — checkpoint 2 locally verified 2026-12-02
+
+The 13 complex conversions in [document 33](33-community-typed-service-queries-spec.md) use typed correlated predicates, lateral joins, database function expressions, conditional projections and PostgreSQL JSON helpers. Configuration and profile/preferences queries retain native driver timestamps; nested JSON projections preserve their response fields and null behavior. The scoped review against checkpoint `1df6c3f` confirms equivalent predicate grouping, tenant/identity correlations, projections, request and directory ordering, cursor/error precedence, statement counts, lock scope and transaction sequencing. An AST-based inventory against `ae0439e` confirms all 28 selected functions have eliminated handwritten SQL, and the four excluded function declarations are unchanged.
+
+Server/test TypeScript, all 85 HTTP tests and focused local community, self-service, configuration and directory suites passed. The existing directory projection assertion now checks the builder's equivalent `json_build_object` expression and ordered fields. Both complete gates (`npm.cmd run verify` and `npm.cmd run verify:local`) passed, including 279 client tests, 14 standards tests, lint/build (existing Vite chunk advisory), all nine local Auth/HTTP suites, seven context and 22 retry checks, type/catalog verification, 51 PostgREST checks, focused local policy scenarios, 266 pgTAP assertions and SQL lint. The reviewed HTTP baseline remains intact. No schema, migration or hosted changes were required.
+
 ## Typed community service queries — checkpoint 1 locally verified 2026-12-02
 
 The 15 straightforward conversions in [document 33](33-community-typed-service-queries-spec.md) replace raw inserts, updates, deletes, root locks, configuration writes and the participant-permission operation with typed Kysely statements. The tenant context expression uses the existing database function through the builder. Scoped review against `ae0439e` confirms unchanged selected columns, bindings, tenant/target predicates, lock order, no-op and audit paths, submission counts and workflow sequencing. Exactly 17 service functions still contain handwritten SQL, including the 13 planned second-checkpoint functions and four exclusions.

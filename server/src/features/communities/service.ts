@@ -11,7 +11,7 @@ import { loadCreateCommunityFacts, requireCanCreateCommunity, loadJoinCommunityF
   loadCommunityManagementFacts, requireCanEditConfiguration, requireCanManageParticipantPermissions,
   selectHistoryViewerFacts, type Account, type PendingEntryRequest } from './policies.ts'
 import { sql } from 'kysely'
-import { jsonArrayFrom } from 'kysely/helpers/postgres'
+import { jsonArrayFrom, jsonBuildObject } from 'kysely/helpers/postgres'
 import { queueAuditEvent, type AuditEvent } from '../../shared/audit-event-recorder.ts'
 import { type AppDatabase, withEligibleActorTransaction, withTransactionRetry, type AuthenticatedContext } from '../../database.ts'
 import { ApplicationError } from '../../http-errors.ts'
@@ -57,7 +57,6 @@ import {
   type AfterQuery,
   type MissingRequest,
   type AccountParams,
-  type AccountStanding,
   type ConfigurationKind,
   type CopyParams,
   type CopyInput,
@@ -221,13 +220,13 @@ function getCommunityStandingReference(db: AppDatabase) {
 
 async function readCommunityLanding(db: AppDatabase, slug: string): Promise<CommunityLanding | undefined> {
   return withTransactionRetry(db, tx =>
-    tx.selectFrom('tenants as t').innerJoin('tenant_settings as s', 's.tenant_id', 't.id')
+    tx.withSchema('public').selectFrom('tenants as t').innerJoin('tenant_settings as s', 's.tenant_id', 't.id')
       .select(['t.id', 't.slug', 't.name', 't.country_code', 't.state_province', 't.city', 't.timezone',
         's.auto_approve_users', 's.allow_public_directory_visibility'])
-      .select(sql<PublicCopy[]>`coalesce((select jsonb_agg(jsonb_build_object(
-        'tenant_id',o.tenant_id,'content_key',o.content_key,'text_value',o.text_value) order by o.content_key)
-        from public.tenant_website_content_overrides o where o.tenant_id=t.id
-        and o.content_key in (${sql.join(Object.keys(copySlots))})), '[]'::jsonb)`.as('overrides'))
+      .select(eb => jsonArrayFrom(eb.selectFrom('tenant_website_content_overrides as o')
+        .select(['o.tenant_id', 'o.content_key', 'o.text_value']).whereRef('o.tenant_id', '=', 't.id')
+        .where('o.content_key', 'in', Object.keys(copySlots)).orderBy('o.content_key')
+        .$narrowType<Pick<PublicCopy, 'content_key'>>()).as('overrides'))
       .where('t.slug', '=', slug).where('t.operational_status', '=', 'active').executeTakeFirst())
 }
 function getPublicCommunityDirectory(db: AppDatabase, slug: string, query: DirectoryQuery, cursors: DirectoryCursors): Promise<DirectoryPage<PublicDirectoryRow>> {
@@ -240,10 +239,11 @@ function getPublicCommunityDirectory(db: AppDatabase, slug: string, query: Direc
         .innerJoin('community_account_profiles as p', join => join.onRef('p.tenant_id', '=', 'c.tenant_id').onRef('p.user_id', '=', 'c.user_id'))
         .leftJoin('tenant_staff_assignments as s', join => join.onRef('s.tenant_id', '=', 'c.tenant_id').onRef('s.user_id', '=', 'c.user_id'))
         .select(['c.user_id', 'p.display_name'])
-        .select(sql<PublicDirectoryRow['staff_role']>`case when c.standing='approved' and s.status='active' then s.role end`.as('staff_role'))
+        .select(eb => eb.case().when(eb.and([eb('c.standing', '=', 'approved'), eb('s.status', '=', 'active')]))
+          .then(eb.ref('s.role')).end().as('staff_role'))
         .whereRef('c.tenant_id', '=', 't.id').where('c.standing', 'in', ['approved', 'suspended'])
         .$if(after !== null, q => q.where('c.user_id', '>', after!))
-        .orderBy('c.user_id').limit(limit + 1)).as('rows'))
+        .orderBy('c.user_id').limit(limit + 1).$narrowType<Pick<PublicDirectoryRow, 'staff_role'>>()).as('rows'))
       .executeTakeFirst()
     if (!page) throw new ApplicationError(404, 'missing')
     const { rows } = page
@@ -710,11 +710,15 @@ function readOwnCommunityEntryRequest(db: AppDatabase, requestContext: Authentic
   const actor = requestContext.actorId;
   const tenant = params.tenantId;
   return withEligibleActorTransaction<OwnCommunityRequestResponse | MissingRequest>(db, requestContext, async tx => {
-    const row = (await sql<OwnCommunityRequestResponse>`select case when r.id is not null then
-        jsonb_build_object('request_id',r.id,'kind',r.kind,'requested_at',r.requested_at) end as request
-        from public.community_accounts c join public.tenants t on t.id=c.tenant_id
-        left join app_private.community_account_requests r using(tenant_id,user_id)
-        where c.tenant_id=${tenant} and c.user_id=${actor} and t.operational_status='active'`.execute(tx)).rows[0]
+    const row = await tx.withSchema('public').selectFrom('community_accounts as c')
+      .innerJoin('tenants as t', 't.id', 'c.tenant_id')
+      .leftJoin('app_private.community_account_requests as r', join => join
+        .onRef('r.tenant_id', '=', 'c.tenant_id').onRef('r.user_id', '=', 'c.user_id'))
+      .select(eb => eb.case().when('r.id', 'is not', null).then(jsonBuildObject({
+        request_id: eb.ref('r.id'), kind: eb.ref('r.kind'), requested_at: eb.ref('r.requested_at'),
+      })).end().as('request'))
+      .where('c.tenant_id', '=', tenant).where('c.user_id', '=', actor).where('t.operational_status', '=', 'active')
+      .$narrowType<OwnCommunityRequestResponse>().executeTakeFirst()
     return row ?? { status: 404 as const }
   })
 }
@@ -723,28 +727,35 @@ function reviewAccount(db: AppDatabase, requestContext: AuthenticatedContext, pa
   const tenantId = params.tenantId;
   const target = params.target;
   return withEligibleActorTransaction(db, requestContext, async tx => {
-    const row = (await sql<AccountReview>`select c.standing,c.revision,case when c.user_id=${actor} then r.id end as request_id
-          from public.community_accounts c join public.tenants t on t.id=c.tenant_id
-          left join app_private.community_account_requests r using(tenant_id,user_id)
-          where c.tenant_id=${tenantId} and c.user_id=${target} and t.operational_status='active' and (c.user_id=${actor} or exists(
-            select from public.tenant_staff_assignments s where s.tenant_id=c.tenant_id
-            and s.user_id=${actor} and s.status='active' and s.can_discipline_users))
-          `.execute(tx)).rows[0]
+    const row = await tx.withSchema('public').selectFrom('community_accounts as c')
+      .innerJoin('tenants as t', 't.id', 'c.tenant_id')
+      .leftJoin('app_private.community_account_requests as r', join => join
+        .onRef('r.tenant_id', '=', 'c.tenant_id').onRef('r.user_id', '=', 'c.user_id'))
+      .select(['c.standing', 'c.revision'])
+      .select(eb => eb.case().when('c.user_id', '=', actor).then(eb.ref('r.id')).end().as('request_id'))
+      .where('c.tenant_id', '=', tenantId).where('c.user_id', '=', target).where('t.operational_status', '=', 'active')
+      .where(eb => eb.or([eb('c.user_id', '=', actor), eb.exists(eb.selectFrom('tenant_staff_assignments as s').select('s.user_id')
+        .whereRef('s.tenant_id', '=', 'c.tenant_id').where('s.user_id', '=', actor)
+        .where('s.status', '=', 'active').where('s.can_discipline_users', '=', true))]))
+      .$narrowType<Pick<AccountReview, 'standing'>>().executeTakeFirst()
     return row ? { row } : { status: 404 as const }
   })
 }
 function staffCandidates(db: AppDatabase, requestContext: AuthenticatedContext, params: TenantParams, query: AfterQuery) {
   const tenantId = params.tenantId;
   return withEligibleActorTransaction(db, requestContext, async tx => {
-    const rows = (await sql<StaffCandidate>`select c.tenant_id,c.user_id,c.standing,p.display_name,s.status as staff_status,s.role as staff_role
-          from public.community_accounts c left join public.community_account_profiles p using(tenant_id,user_id)
-          left join public.tenant_staff_assignments s using(tenant_id,user_id)
-          where c.tenant_id=${tenantId} and c.standing='approved' and exists(select from public.tenant_staff_assignments a
-            join public.tenants t on t.id=a.tenant_id where a.tenant_id=c.tenant_id and a.user_id=${requestContext.actorId}
-            and a.status='active' and a.can_grant_staff and t.operational_status='active')
-            and app_private.auth_identity_eligible(c.user_id,false)
-            and (${query.after ?? null}::uuid is null or c.user_id>${query.after ?? null}::uuid)
-          order by c.user_id limit 51`.execute(tx)).rows
+    const after = query.after ?? null
+    const rows = await tx.withSchema('public').selectFrom('community_accounts as c')
+      .leftJoin('community_account_profiles as p', join => join.onRef('p.tenant_id', '=', 'c.tenant_id').onRef('p.user_id', '=', 'c.user_id'))
+      .leftJoin('tenant_staff_assignments as s', join => join.onRef('s.tenant_id', '=', 'c.tenant_id').onRef('s.user_id', '=', 'c.user_id'))
+      .select(['c.tenant_id', 'c.user_id', 'c.standing', 'p.display_name', 's.status as staff_status', 's.role as staff_role'])
+      .where('c.tenant_id', '=', tenantId).where('c.standing', '=', 'approved')
+      .where(eb => eb.exists(eb.selectFrom('tenant_staff_assignments as a').innerJoin('tenants as t', 't.id', 'a.tenant_id')
+        .select('a.user_id').whereRef('a.tenant_id', '=', 'c.tenant_id').where('a.user_id', '=', requestContext.actorId)
+        .where('a.status', '=', 'active').where('a.can_grant_staff', '=', true).where('t.operational_status', '=', 'active')))
+      .where(eb => eb.fn<boolean>('app_private.auth_identity_eligible', [eb.ref('c.user_id'), eb.val(false)]))
+      .$if(after !== null, q => q.where('c.user_id', '>', after!))
+      .orderBy('c.user_id').limit(51).$narrowType<Pick<StaffCandidate, 'standing' | 'staff_status' | 'staff_role'>>().execute()
     return { rows: rows.slice(0, 50), next: rows.length > 50 ? rows[49].user_id : null }
   })
 }
@@ -752,44 +763,61 @@ function pendingRequests(db: AppDatabase, requestContext: AuthenticatedContext, 
   const actor = requestContext.actorId;
   const tenantId = params.tenantId;
   return withEligibleActorTransaction(db, requestContext, async tx => {
-    const rows = (await sql<CommunityRequest>`select r.id,r.kind,r.user_id,r.requested_at,c.revision,c.standing,c.first_approved_at,
-          c.has_disciplinary_restriction,p.display_name from app_private.community_account_requests r
-          join public.community_accounts c using(tenant_id,user_id) left join public.community_account_profiles p using(tenant_id,user_id)
-          where r.tenant_id=${tenantId} and exists(select from public.tenant_staff_assignments s join public.tenants t on t.id=s.tenant_id
-            where s.tenant_id=r.tenant_id and s.user_id=${actor} and s.status='active' and t.operational_status='active'
-            and (s.can_approve_users or (s.can_discipline_users and r.kind='reactivation' and c.standing='inactive' and c.has_disciplinary_restriction)))
-            and (${query.after ?? null}::uuid is null or r.id>${query.after ?? null}::uuid)
-          order by r.id limit 51`.execute(tx)).rows
+    const after = query.after ?? null
+    const rows = await tx.withSchema('public').selectFrom('app_private.community_account_requests as r')
+      .innerJoin('community_accounts as c', join => join.onRef('c.tenant_id', '=', 'r.tenant_id').onRef('c.user_id', '=', 'r.user_id'))
+      .leftJoin('community_account_profiles as p', join => join.onRef('p.tenant_id', '=', 'r.tenant_id').onRef('p.user_id', '=', 'r.user_id'))
+      .select(['r.id', 'r.kind', 'r.user_id', 'r.requested_at', 'c.revision', 'c.standing', 'c.first_approved_at',
+        'c.has_disciplinary_restriction', 'p.display_name'])
+      .where('r.tenant_id', '=', tenantId)
+      .where(eb => eb.exists(eb.selectFrom('tenant_staff_assignments as s').innerJoin('tenants as t', 't.id', 's.tenant_id')
+        .select('s.user_id').whereRef('s.tenant_id', '=', 'r.tenant_id').where('s.user_id', '=', actor)
+        .where('s.status', '=', 'active').where('t.operational_status', '=', 'active')
+        .where(eb => eb.or([eb('s.can_approve_users', '=', true), eb.and([
+          eb('s.can_discipline_users', '=', true), eb('r.kind', '=', 'reactivation'), eb('c.standing', '=', 'inactive'),
+          eb('c.has_disciplinary_restriction', '=', true),
+        ])]))))
+      .$if(after !== null, q => q.where('r.id', '>', after!))
+      .orderBy('r.id').limit(51).$narrowType<Pick<CommunityRequest, 'kind' | 'standing'>>().execute()
     return { rows: rows.slice(0, 50), next: rows.length > 50 ? rows[49].id : null }
   })
 }
 
 // Profiles and preferences
-const communityProfileColumns = ['tenant_id', 'user_id', 'display_name', 'bio', 'created_at', 'updated_at', 'created_by', 'updated_by'] as const
 function readProfile(db: AppDatabase, requestContext: AuthenticatedContext, params: AccountParams) {
   const actor = requestContext.actorId;
   const tenantId = params.tenantId;
   const userId = params.userId;
   return withEligibleActorTransaction(db, requestContext, async tx => {
     // Resolve viewer, target, lifecycle and curated profile in one snapshot.
-    const profile = await tx.selectFrom('community_account_profiles as p')
+    const profile = await tx.withSchema('public').selectFrom('community_account_profiles as p')
       .innerJoin('community_accounts as target', join => join
         .onRef('target.tenant_id', '=', 'p.tenant_id').onRef('target.user_id', '=', 'p.user_id'))
       .innerJoin('community_accounts as viewer', join => join
         .onRef('viewer.tenant_id', '=', 'p.tenant_id').on('viewer.user_id', '=', actor))
       .where('p.tenant_id', '=', tenantId).where('p.user_id', '=', userId)
       .innerJoin('tenants as t', 't.id', 'p.tenant_id')
-      .innerJoinLateral(sql<{ blocked: boolean }>`(select exists(select from public.user_account_blocks b
-        where (b.blocker_user_id,b.blocked_user_id) in ((${actor}::uuid,p.user_id),(p.user_id,${actor}::uuid))) as blocked)`.as('block_status'), join => join.onTrue())
-      .leftJoinLateral(sql<CommunityProfile>`(select ${sql.join(communityProfileColumns.map(field => sql.ref(`p.${field}`)))}
-        where not block_status.blocked)`.as('details'), join => join.onTrue())
-      .where(sql<boolean>`((t.operational_status='active' and (
-        (p.user_id=${actor} and viewer.standing='pending') or
-        (viewer.standing in ('approved','suspended') and target.standing in ('approved','suspended','inactive'))))
-        or (t.operational_status='archived' and exists(select from public.tenant_staff_assignments owner_staff
-          join public.community_accounts owner_account using(tenant_id,user_id)
-          where owner_staff.tenant_id=t.id and owner_staff.user_id=${actor}
-            and owner_staff.role='owner' and owner_staff.status='active' and owner_account.standing='approved')))`)
+      .innerJoinLateral(eb => tx.selectNoFrom(eb.exists(eb.selectFrom('user_account_blocks as b').select('b.blocker_user_id')
+        .where(eb => eb.or([
+          eb.and([eb('b.blocker_user_id', '=', actor), eb('b.blocked_user_id', '=', eb.ref('p.user_id'))]),
+          eb.and([eb('b.blocked_user_id', '=', actor), eb('b.blocker_user_id', '=', eb.ref('p.user_id'))]),
+        ]))).as('blocked')).as('block_status'), join => join.onTrue())
+      .leftJoinLateral(eb => tx.selectNoFrom([
+        eb.ref('p.tenant_id').as('tenant_id'), eb.ref('p.user_id').as('user_id'), eb.ref('p.display_name').as('display_name'),
+        eb.ref('p.bio').as('bio'), eb.ref('p.created_at').as('created_at'), eb.ref('p.updated_at').as('updated_at'),
+        eb.ref('p.created_by').as('created_by'), eb.ref('p.updated_by').as('updated_by'),
+      ]).where(eb('block_status.blocked', '=', false)).as('details'), join => join.onTrue())
+      .where(eb => eb.or([
+        eb.and([eb('t.operational_status', '=', 'active'), eb.or([
+          eb.and([eb('p.user_id', '=', actor), eb('viewer.standing', '=', 'pending')]),
+          eb.and([eb('viewer.standing', 'in', ['approved', 'suspended']), eb('target.standing', 'in', ['approved', 'suspended', 'inactive'])]),
+        ])]),
+        eb.and([eb('t.operational_status', '=', 'archived'), eb.exists(eb.selectFrom('tenant_staff_assignments as owner_staff')
+          .innerJoin('community_accounts as owner_account', join => join.onRef('owner_account.tenant_id', '=', 'owner_staff.tenant_id')
+            .onRef('owner_account.user_id', '=', 'owner_staff.user_id')).select('owner_staff.user_id')
+          .whereRef('owner_staff.tenant_id', '=', 't.id').where('owner_staff.user_id', '=', actor)
+          .where('owner_staff.role', '=', 'owner').where('owner_staff.status', '=', 'active').where('owner_account.standing', '=', 'approved'))]),
+      ]))
       .select('block_status.blocked').selectAll('details').executeTakeFirst()
     if (!profile) return { status: 404 as const }
     const { blocked, ...details } = profile
@@ -801,37 +829,43 @@ function readProfile(db: AppDatabase, requestContext: AuthenticatedContext, para
 // Both self-edit helpers require an authenticated transaction scoped to tenant.
 export async function ownCommunityProfile(tx: Tx, actor: string, tenant: string, input: CommunityProfileInput) {
   // Independent self edits have statement-time lifecycle checks and no tenant lock.
-  const result = await sql`update public.community_account_profiles p set display_name=${input.display_name.trim()},bio=${input.bio?.trim() || null}
-    where p.tenant_id=${tenant} and p.user_id=${actor} and exists(select from public.community_accounts c
-      join public.tenants t on t.id=c.tenant_id where c.tenant_id=p.tenant_id and c.user_id=p.user_id
-      and t.operational_status='active' and c.standing in ('pending','approved','suspended'))
-    returning p.tenant_id`.execute(tx)
-  if (!result.rows.length) throw new ApplicationError(404, 'missing')
+  const result = await tx.withSchema('public').updateTable('community_account_profiles as p')
+    .set({ display_name: input.display_name.trim(), bio: input.bio?.trim() || null })
+    .where('p.tenant_id', '=', tenant).where('p.user_id', '=', actor)
+    .where(eb => eb.exists(eb.selectFrom('community_accounts as c').innerJoin('tenants as t', 't.id', 'c.tenant_id')
+      .select('c.user_id').whereRef('c.tenant_id', '=', 'p.tenant_id').whereRef('c.user_id', '=', 'p.user_id')
+      .where('t.operational_status', '=', 'active').where('c.standing', 'in', ['pending', 'approved', 'suspended'])))
+    .returning('p.tenant_id').executeTakeFirst()
+  if (!result) throw new ApplicationError(404, 'missing')
   return { tenantId: tenant }
 }
 export async function ownCommunityPreferences(tx: Tx, actor: string, tenant: string, input?: Partial<CommunityPreferences>) {
   if (input) {
     // Account then preference is also the lifecycle writer's order. Do not take
     // a tenant lock: other members' independent saves must remain concurrent.
-    const account = (await sql<AccountStanding>`select standing from public.community_accounts
-      where tenant_id=${tenant} and user_id=${actor} for update`.execute(tx)).rows[0]
+    const account = await tx.withSchema('public').selectFrom('community_accounts').select('standing')
+      .where('tenant_id', '=', tenant).where('user_id', '=', actor).forUpdate().executeTakeFirst()
     if (!account) throw new ApplicationError(404, 'missing')
   }
-  const fields = sql.join(communityPreferenceFields.map(field => sql.id(field)))
   const result = input
-    ? await sql<CommunityPreferences>`update public.community_account_preferences set ${sql.join(Object.entries(input).map(([key, value]) => sql`${sql.id(key)}=${value}`))}
-        where tenant_id=${tenant} and user_id=${actor} and exists(select from public.community_accounts c
-          join public.tenants t on t.id=c.tenant_id
-          where c.tenant_id=community_account_preferences.tenant_id and c.user_id=community_account_preferences.user_id
-            and t.operational_status='active' and c.standing in ('pending','approved')) returning ${fields}`.execute(tx)
-    : await sql<CommunityPreferences>`select ${fields} from public.community_account_preferences where tenant_id=${tenant} and user_id=${actor} and exists(select from public.tenants t
-        where t.id=community_account_preferences.tenant_id and
-        (t.operational_status='active' or exists(select from public.tenant_staff_assignments owner_staff
-          join public.community_accounts owner_account using(tenant_id,user_id)
-          where owner_staff.tenant_id=t.id and owner_staff.user_id=${actor}
-            and owner_staff.role='owner' and owner_staff.status='active' and owner_account.standing='approved')))`.execute(tx)
-  if (!result.rows[0]) throw new ApplicationError(404, 'missing')
-  return result.rows[0]
+    ? await tx.withSchema('public').updateTable('community_account_preferences').set(input)
+      .where('tenant_id', '=', tenant).where('user_id', '=', actor)
+      .where(eb => eb.exists(eb.selectFrom('community_accounts as c').innerJoin('tenants as t', 't.id', 'c.tenant_id')
+        .select('c.user_id').whereRef('c.tenant_id', '=', 'community_account_preferences.tenant_id')
+        .whereRef('c.user_id', '=', 'community_account_preferences.user_id')
+        .where('t.operational_status', '=', 'active').where('c.standing', 'in', ['pending', 'approved'])))
+      .returning(communityPreferenceFields).executeTakeFirst()
+    : await tx.withSchema('public').selectFrom('community_account_preferences').select(communityPreferenceFields)
+      .where('tenant_id', '=', tenant).where('user_id', '=', actor)
+      .where(eb => eb.exists(eb.selectFrom('tenants as t').select('t.id').whereRef('t.id', '=', 'community_account_preferences.tenant_id')
+        .where(eb => eb.or([eb('t.operational_status', '=', 'active'), eb.exists(eb.selectFrom('tenant_staff_assignments as owner_staff')
+          .innerJoin('community_accounts as owner_account', join => join.onRef('owner_account.tenant_id', '=', 'owner_staff.tenant_id')
+            .onRef('owner_account.user_id', '=', 'owner_staff.user_id')).select('owner_staff.user_id')
+          .whereRef('owner_staff.tenant_id', '=', 't.id').where('owner_staff.user_id', '=', actor)
+          .where('owner_staff.role', '=', 'owner').where('owner_staff.status', '=', 'active').where('owner_account.standing', '=', 'approved'))]))))
+      .executeTakeFirst()
+  if (!result) throw new ApplicationError(404, 'missing')
+  return result
 }
 
 // Configuration and copy
@@ -840,13 +874,17 @@ const settingsFields = ['tenant_id', ...settingFields, 'created_at', 'updated_at
 const copyFields = ['tenant_id', 'content_key', 'text_value', 'created_at', 'updated_at', 'created_by', 'updated_by'] as const
 
 export async function readConfigurationDetails(tx: Tx, actor: string, tenant: string): Promise<CommunityDetails> {
-  const result = await sql<CommunityDetails>`select ${sql.join(detailFields.map(key => sql.id(key)))} from public.tenants t where t.id=${tenant}
-    and exists(select from public.community_accounts viewer where viewer.tenant_id=t.id and viewer.user_id=${actor}
-      and ((t.operational_status='active' and viewer.standing in ('approved','suspended'))
-        or (t.operational_status='archived' and viewer.standing='approved' and exists(
-          select from public.tenant_staff_assignments s where s.tenant_id=t.id and s.user_id=viewer.user_id
-          and s.role='owner' and s.status='active'))))`.execute(tx)
-  const row = result.rows[0]
+  const row = await tx.withSchema('public').selectFrom('tenants as t').select(detailFields).where('t.id', '=', tenant)
+    .where(eb => eb.exists(eb.selectFrom('community_accounts as viewer').select('viewer.user_id')
+      .whereRef('viewer.tenant_id', '=', 't.id').where('viewer.user_id', '=', actor)
+      .where(eb => eb.or([
+        eb.and([eb('t.operational_status', '=', 'active'), eb('viewer.standing', 'in', ['approved', 'suspended'])]),
+        eb.and([eb('t.operational_status', '=', 'archived'), eb('viewer.standing', '=', 'approved'),
+          eb.exists(eb.selectFrom('tenant_staff_assignments as s').select('s.user_id')
+            .whereRef('s.tenant_id', '=', 't.id').whereRef('s.user_id', '=', 'viewer.user_id')
+            .where('s.role', '=', 'owner').where('s.status', '=', 'active'))]),
+      ]))))
+    .$narrowType<Pick<CommunityDetails, 'operational_status'>>().executeTakeFirst()
   if (!row) throw new ApplicationError(404, 'missing')
   return row
 }
@@ -865,15 +903,18 @@ export async function configurationDetails(tx: Tx, actor: string, tenant: string
     .$narrowType<Pick<CommunityDetails, 'operational_status'>>().executeTakeFirst()
 }
 async function readConfigurationSettings(tx: Tx, actor: string, tenant: string): Promise<CommunitySettingsRecord> {
-  const result = await sql<CommunitySettingsRecord>`select ${sql.join(settingsFields.map(key => sql.id(key)))} from public.tenant_settings settings
-    where settings.tenant_id=${tenant} and exists(select from public.tenants t
-      join public.community_accounts viewer on viewer.tenant_id=t.id
-      where t.id=settings.tenant_id and viewer.user_id=${actor}
-        and ((t.operational_status='active' and viewer.standing in ('approved','suspended'))
-          or (t.operational_status='archived' and viewer.standing='approved' and exists(
-            select from public.tenant_staff_assignments s where s.tenant_id=t.id and s.user_id=viewer.user_id
-            and s.role='owner' and s.status='active'))))`.execute(tx)
-  const row = result.rows[0]
+  const row = await tx.withSchema('public').selectFrom('tenant_settings as settings').select(settingsFields)
+    .where('settings.tenant_id', '=', tenant)
+    .where(eb => eb.exists(eb.selectFrom('tenants as t').innerJoin('community_accounts as viewer', 'viewer.tenant_id', 't.id')
+      .select('viewer.user_id').whereRef('t.id', '=', 'settings.tenant_id').where('viewer.user_id', '=', actor)
+      .where(eb => eb.or([
+        eb.and([eb('t.operational_status', '=', 'active'), eb('viewer.standing', 'in', ['approved', 'suspended'])]),
+        eb.and([eb('t.operational_status', '=', 'archived'), eb('viewer.standing', '=', 'approved'),
+          eb.exists(eb.selectFrom('tenant_staff_assignments as s').select('s.user_id')
+            .whereRef('s.tenant_id', '=', 't.id').whereRef('s.user_id', '=', 'viewer.user_id')
+            .where('s.role', '=', 'owner').where('s.status', '=', 'active'))]),
+      ]))))
+    .executeTakeFirst()
   if (!row) throw new ApplicationError(404, 'missing')
   return row
 }
@@ -887,16 +928,22 @@ export async function configurationSettings(tx: Tx, actor: string, tenant: strin
 }
 async function readConfigurationCopy(tx: Tx, actor: string, tenant: string): Promise<{ rows: CommunityCopy[] }> {
   // The left join represents an authorized community with no overrides by a null row.
-  const { rows } = await sql<CommunityCopy | Record<keyof CommunityCopy, null>>`select o.* from public.tenants t
-    left join lateral (select ${sql.join(copyFields.map(key => sql.id(key)))} from public.tenant_website_content_overrides where tenant_id=t.id) o on true
-    where t.id=${tenant} and exists(select from public.community_accounts viewer
-      where viewer.tenant_id=t.id and viewer.user_id=${actor}
-        and ((t.operational_status='active' and viewer.standing in ('approved','suspended'))
-          or (t.operational_status='archived' and viewer.standing='approved' and exists(
-            select from public.tenant_staff_assignments s where s.tenant_id=t.id and s.user_id=viewer.user_id
-            and s.role='owner' and s.status='active')))) order by o.content_key`.execute(tx)
+  const rows = await tx.withSchema('public').selectFrom('tenants as t')
+    .leftJoinLateral(eb => eb.selectFrom('tenant_website_content_overrides').select(copyFields)
+      .whereRef('tenant_id', '=', 't.id').$narrowType<Pick<CommunityCopy, 'content_key'>>().as('o'), join => join.onTrue())
+    .selectAll('o').where('t.id', '=', tenant)
+    .where(eb => eb.exists(eb.selectFrom('community_accounts as viewer').select('viewer.user_id')
+      .whereRef('viewer.tenant_id', '=', 't.id').where('viewer.user_id', '=', actor)
+      .where(eb => eb.or([
+        eb.and([eb('t.operational_status', '=', 'active'), eb('viewer.standing', 'in', ['approved', 'suspended'])]),
+        eb.and([eb('t.operational_status', '=', 'archived'), eb('viewer.standing', '=', 'approved'),
+          eb.exists(eb.selectFrom('tenant_staff_assignments as s').select('s.user_id')
+            .whereRef('s.tenant_id', '=', 't.id').whereRef('s.user_id', '=', 'viewer.user_id')
+            .where('s.role', '=', 'owner').where('s.status', '=', 'active'))]),
+      ]))))
+    .orderBy('o.content_key').execute()
   if (!rows.length) throw new ApplicationError(404, 'missing')
-  return { rows: rows.filter(row => row.tenant_id !== null) }
+  return { rows: rows.filter((row): row is CommunityCopy => row.tenant_id !== null) }
 }
 export async function configurationCopy(tx: Tx, actor: string, tenant: string, change: CopyChange, auditEvents: AuditEvent[]) {
   await authorizeConfigurationWrite(tx, actor, tenant, 'copy')
@@ -949,14 +996,19 @@ async function readMemberDirectory(tx: Tx, actor: string, tenant: string, query:
     .select(eb => jsonArrayFrom(eb.selectFrom('community_accounts as c')
       .leftJoin('community_account_profiles as p', join => join.onRef('p.tenant_id', '=', 'c.tenant_id').onRef('p.user_id', '=', 'c.user_id'))
       .leftJoin('tenant_staff_assignments as s', join => join.onRef('s.tenant_id', '=', 'c.tenant_id').onRef('s.user_id', '=', 'c.user_id'))
-      .select([
-        sql<MemberDirectoryRow['account']>`jsonb_build_object(${sql.join(factsFields.flatMap(key => [sql`${key}::text`, sql.ref('c.' + key)]))})`.as('account'),
-        sql<MemberDirectoryRow['profile']>`case when p.user_id is not null then jsonb_build_object('display_name',p.display_name) end`.as('profile'),
-        sql<MemberDirectoryRow['staff_role']>`case when c.standing='approved' and s.status='active' then s.role end`.as('staff_role'),
+      .select(eb => [
+        jsonBuildObject({
+          tenant_id: eb.ref('c.tenant_id'), user_id: eb.ref('c.user_id'), standing: eb.ref('c.standing'),
+          first_approved_at: eb.ref('c.first_approved_at'), has_disciplinary_restriction: eb.ref('c.has_disciplinary_restriction'),
+          created_at: eb.ref('c.created_at'), updated_at: eb.ref('c.updated_at'), created_by: eb.ref('c.created_by'), updated_by: eb.ref('c.updated_by'),
+        }).as('account'),
+        eb.case().when('p.user_id', 'is not', null).then(jsonBuildObject({ display_name: eb.ref('p.display_name') })).end().as('profile'),
+        eb.case().when(eb.and([eb('c.standing', '=', 'approved'), eb('s.status', '=', 'active')]))
+          .then(eb.ref('s.role')).end().as('staff_role'),
       ])
       .whereRef('c.tenant_id', '=', 't.id').where('c.standing', 'in', ['approved', 'suspended'])
       .$if(after !== null, q => q.where('c.user_id', '>', after!))
-      .orderBy('c.user_id').limit(cursorError ? 0 : limit + 1)).as('rows'))
+      .orderBy('c.user_id').limit(cursorError ? 0 : limit + 1).$narrowType<MemberDirectoryRow>()).as('rows'))
     .executeTakeFirst()
   // Preserve the member route's 404 before reporting a malformed cursor.
   if (!page) throw new ApplicationError(404, 'missing')
