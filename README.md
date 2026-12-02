@@ -14,7 +14,7 @@ Lastly, threaded throughout the app is the **Discussions** feature. This include
 
 ## Current Status
 
-**Last Updated**: December 1, 2026 at 10:51 AM
+**Last Updated**: December 2, 2026 at 1:53 PM
 
 Some mocked behavior from the original demo still exists. The current focus is polishing up the current code of the API layer and establishing related expectations and verification structures to improve agentic code quality going forward. This should reduce rework and simultaneously increase development speed. Following this QA and training pass, I will return to building out the remaining user_accounts screens and then proceed to the Events and Tables features, with their corresponding slices of the Communities feature.
 
@@ -71,7 +71,7 @@ The root package owns repository commands, common TypeScript/ESLint tooling and 
 
 ### Feature-oriented Organization
 
-Features are the collections of related app functionality described in "Summary and Features." Both client and server workspaces share a mirrored `/src/features` path to contain their respective portions of the codebase for each feature. This mirroring makes it easier for a developer to predict where corresponding logic can be found when working in either workspace. Carrying this optimization for consistency and predictability even further, every feature folder follows the same organizational pattern as every other feature folder within its same workspace.
+Features are the collections of related app functionality described in "Summary and Features." Both client and server workspaces share a mirrored `/src/features` path to contain their respective portions of the codebase for each feature. This mirroring makes it easier for a developer to predict where corresponding logic can be found when working in either workspace. Carrying this optimization for consistency and predictability even further, every feature folder follows the same organizational pattern as every other feature folder within its same workspace (client or server).
 
 #### Client Pattern
 
@@ -83,7 +83,7 @@ Features are the collections of related app functionality described in "Summary 
 | `hooks.ts`    | Middle layer coordinating data fetchers (client-side API) and data consumers (React components)      |
 | `types.ts`    | Client-side types used by the other files                                                            |
 
-Client feature code is subdivided into 4 layers of responsibility:
+Client feature code is subdivided into 4 conceptual layers of responsibility:
 
 - **The request layer** (`api.ts`)
 - **The hook layer** (`hooks.ts`)
@@ -94,24 +94,39 @@ The subdivisions provide separation of concerns so that the client codebase is e
 
 #### Server Pattern
 
-| ----- File ----- | -------------------------------------- Contents / Description -------------------------------------- |
-| ---------------- | ---------------------------------------------------------------------------------------------------- |
-| `json-schema.ts` | TypeBox-powered JSON Schema repository for Fastify request validation and response serialization     |
-| `policies.ts`    | Authorization logic repository including functions for fetching and assessing request conditions     |
-| `routes.ts`      | Fastify route compositions that call service methods                                                 |
-| `service.ts`     | Service methods for corresponding routes                                                             |
-| `types.ts`       | Server-side types used by service methods                                                            |
+| ----- File ----- | -------------------------------------- Contents / Description ---------------------------------- |
+| ---------------- | ------------------------------------------------------------------------------------------------ |
+| `json-schema.ts` | TypeBox-powered JSON Schema repository for Fastify request validation and response serialization |
+| `policies.ts`    | Authorization logic repository including functions for fetching and assessing request conditions |
+| `routes.ts`      | Fastify route compositions that call service methods                                             |
+| `service.ts`     | Service methods for corresponding routes                                                         |
+| `types.ts`       | Server-side types used by service methods                                                        |
 
-Server feature code is subdivided into 4 layers of responsibility:
+Server feature code is subdivided into 4 conceptual layers of responsibility:
 
 - **The type layer** (`json-schema.ts` and `types.ts`)
 - **The authorization layer** (`policies.ts`)
 - **The route layer** (`routes.ts`)
 - **The service layer** (`service.ts`)
 
+The route layer handles directing Client HTTP requests to the appropriate methods of the service layer and supplying those methods with the parameters they need to function. Through Fastify and the JSON schema supplied by the type layer (specifically `json-schema.ts` files), the route layer also handles basic request verification and response serialization, without requiring additional hand-written functions and logic.
+
+The methods and functions of the service layer can then focus on the business logic for processing each request. For every request that requires specific authorization beyond being a valid app user (e.g. signing up to a private community event) service functions call to specialized functions in the authorization layer to handle those determinations.
+
+These specialized authorization functions are divided into "fact loaders," which are functions that make focused queries to the database to return the necessary facts to decide authorization, and "requirement functions," which read that loaded data and compare it against their logic to enforce authorization requirements. Most requirement functions represent a single criterion of eligibility and are, therefore, narrowly-focused and composable so that combinations of them can represent the full scope of a more complex authorization decision.
+
+Supplying the authorization and service layers are typical TypeScript types from `types.ts` instead of from `json-schema.ts`. This is out of preference rather than necessity. The types produced by TypeBox for use in the requests and responses of `routes.ts` could also be used in `service.ts` and `policies.ts`, but I find them harder to comprehend at a glance than standard TypeScript. By using 2 sources of type truth, I accept the tradeoff that they will need to be kept in sync, while I get to keep both the efficiency of Fastify's request and response tooling, via JSON Schema, and the ease of comprehension when reviewing service logic that comes from standard TypeScript syntax.
+
 ## API Documentation
 
-The Fastify API handles application data. Authentication itself (including registration, login and password recovery) is handled through Supabase Auth. All application API endpoints require a valid Supabase access token in the `Authorization: Bearer <token>` header, except for the public community endpoints listed below and health checks. The public community endpoints also accept an optional access token. All protected operations are subject to the relevant authorization rules.
+The Fastify API handles application data. Authentication itself (including registration, login and password recovery) is handled through Supabase Auth. All application API endpoints require a valid Supabase access token in the `Authorization: Bearer <token>` header, except for the three public community endpoints listed below and health checks. The public community endpoints accept an optional access token, but reject an invalid token if one is supplied. Health checks do not require authentication. Protected operations are subject to the relevant authorization rules, documented in the [intended access matrix](docs/16-intended-access-matrix.md).
+
+In local development, the API is available at `http://127.0.0.1:3001`, and Vite proxies requests under `/api` to that address. The list below describes the 41 explicitly registered HTTP operations. Fastify also provides a corresponding `HEAD` route for each of the 28 `GET` routes, with the same authorization requirements and no response body. For exact path parameters, query parameters, JSON request bodies and response schemas, see the feature's route and TypeBox schema files:
+
+- Communities: [`routes.ts`](server/src/features/communities/routes.ts) and [`json-schema.ts`](server/src/features/communities/json-schema.ts).
+- User Accounts: [`routes.ts`](server/src/features/user-accounts/routes.ts) and [`json-schema.ts`](server/src/features/user-accounts/json-schema.ts).
+
+Application errors use a JSON response containing `code` and `requestId`. In particular, HTTP 409 with `code: "state_conflict"` means the requested operation is incompatible with the current state; it does not necessarily indicate that a previously valid request became stale.
 
 ### Communities
 
@@ -124,7 +139,11 @@ The Fastify API handles application data. Authentication itself (including regis
 #### Creation and Lifecycle
 
 - `POST /api/communities` — Create a new community.
-- `POST /api/communities/:tenantId/commands` — Execute a community lifecycle command. Supported operations include joining, deactivation, reactivation, withdrawing or approving entry requests, suspension, removal, clearing restrictions, staff appointment, resumption, revocation, reappointment, updating staff permissions, and archiving or restoring the community.
+- `POST /api/communities/:tenantId/commands` — Execute a community lifecycle command. The JSON body specifies the command with `kind`:
+  - Community participation: `join`, `deactivate`, `reactivate`, `withdraw`, `approve`, `suspend`, `remove`, `clear`.
+  - Staff assignments and permissions: `grant`, `resume`, `revoke`, `reappoint`, `permissions`.
+  - Community archive/restore: `archive` with `archived` set to `true` or `false`.
+  - Each command has its own required fields and authorization conditions.
 
 #### Requests and Reviews
 
@@ -166,7 +185,7 @@ The Fastify API handles application data. Authentication itself (including regis
 
 #### Audit History
 
-- `GET /api/communities/:tenantId/history` — Retrieve authorized community account and staff audit history.
+- `GET /api/communities/:tenantId/history` — Retrieve authorized, paginated community audit history.
 
 ### User Accounts
 
@@ -183,19 +202,19 @@ The Fastify API handles application data. Authentication itself (including regis
 
 ### Health
 
-- `GET /health/live` — Check whether the API process is running.
-- `GET /health/ready` — Check whether the API is ready to serve requests, including database readiness.
+- `GET /health/live` — Check whether the API process is running (`{ "live": true }`).
+- `GET /health/ready` — Check whether the API is ready to serve requests, including database runtime readiness (`{ "ready": true }` on success; HTTP 503 if unavailable).
 
 ## User Views
 
 ## Local Installation Instructions
 
-These instructions run the client, API, database and authentication services locally, independently of any hosted Supabase project.
+These instructions run the client, API, database and authentication services locally, independently of any hosted Supabase project. Run the commands from the repository root after cloning. On Windows PowerShell, use `npm.cmd` and `npx.cmd` if script execution policy blocks `npm` or `npx`.
 
 1. **Install prerequisites:**
-   - Node.js 22.22.2 or a newer compatible LTS release (including npm).
+   - Node.js 22.22.2 (the version used in CI) or a newer compatible LTS release, including npm.
    - Git.
-   - Docker, running before starting Supabase.
+   - Docker, running before starting Supabase. The Supabase CLI is invoked via `npx`, so a separate global installation is not required.
 
 2. **Clone the repository:**
 
@@ -223,7 +242,9 @@ These instructions run the client, API, database and authentication services loc
    npm run setup:local -w server
    ```
 
-   On a fresh local stack, this configures the restricted application database login and generates `server/.env.local` and `client/.env.local-api.local`. Keep these files local and use the existing credentials when returning to an already configured stack.
+   On a fresh local stack, this configures the restricted application database login and generates `server/.env.local` and `client/.env.local-api.local`. Keep these files local and out of version control. The client file contains public Supabase Auth configuration; the database credential and cursor key belong only in the server file.
+
+   When returning to an already configured stack, reuse the existing files and credentials rather than rotating them. If local endpoints have changed, reconcile the saved configuration with the local Supabase status before starting the app.
 
 6. **Start the API server:**
 
@@ -231,7 +252,7 @@ These instructions run the client, API, database and authentication services loc
    npm run dev:api:local
    ```
 
-   The API listens at `http://127.0.0.1:3001` by default.
+   The API listens at `http://127.0.0.1:3001` by default. Check [API readiness](http://127.0.0.1:3001/health/ready) before starting the client.
 
 7. **Start the client:**
 
@@ -243,20 +264,29 @@ These instructions run the client, API, database and authentication services loc
 
 8. **Visit the app in your browser:**
    - Go to [http://localhost:5173](http://localhost:5173).
-   - After registering a new account, use the local email inbox at [http://localhost:54324](http://localhost:54324) to confirm your email address.
+   - Register a new account with a password of at least 12 characters, then use the local email inbox at [http://localhost:54324](http://localhost:54324) to confirm your email address.
+   - Supabase Studio is available at [http://localhost:54323](http://localhost:54323).
 
-See the [Supabase README](supabase/README.md) for additional database setup and development instructions.
+Use the `:local` development commands for this setup. `npm run dev` and `npm run dev:api` target the separately configured hosted development database instead. See the [local database development instructions](supabase/README.md#local-development) for additional setup and migration guidance.
 
 ## Verification
 
 Run these commands from the repository root:
 
-| Command                | Verification                                                                                                       |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `npm test`             | Client tests and database-independent server tests.                                                                |
-| `npm run verify`       | ESLint, both test suites, TypeScript checks and production build. No Docker or Supabase credentials required.      |
-| `npm run verify:local` | Full local API integration, database type and catalog checks, local Data API and policy tests, pgTAP and SQL lint. |
+| Command | Verification |
+| --- | --- |
+| `npm test` | Client tests, database-independent server HTTP/contract and shared infrastructure tests, and server coding standards tests. |
+| `npm run verify` | ESLint (including JavaScript undefined-variable checks), feature layout validation, all `npm test` suites, TypeScript checks and client production build. No Docker or Supabase credentials required. |
+| `npm run verify:local` | Real local Auth/API integration, authorization, concurrency, retry and audit checks, database type and catalog verification, local Data API and policy tests, pgTAP and SQL lint. |
 
-GitHub Actions runs `npm run verify` on branch pushes and pull requests. Run `npm run verify:local` against an already configured local Supabase stack with current migrations and the existing `server/.env.local` runtime credential. Neither command starts, resets, migrates or reconfigures a database. SQL lint fails on warnings or errors.
+GitHub Actions runs `npm run verify` on branch pushes and pull requests. For full automated local verification, run both `npm run verify` and `npm run verify:local`; the latter does not include the former. Run `npm run verify:local` against an already configured local Supabase stack with current migrations and the existing `server/.env.local` runtime credential. The local suites manage their own test fixtures and API listeners. Neither command starts, resets, migrates or reconfigures the database. SQL lint checks both `public` and `app_private` and fails on warnings or errors.
 
-For focused verification, use `npm test -w client`, `npm run test:http -w server`, `npm run test:local -w server` or the applicable commands in the [Supabase README](supabase/README.md). Passing CI does not replace real-database, migration replay/upgrade, authorization, concurrency or browser checks required by an implementation specification. See the [Windows verification guide](docs/agents/windows-verification.md) for PowerShell and sandbox troubleshooting.
+For focused verification:
+
+- `npm test -w client` — Client tests.
+- `npm run test:http -w server` — Database-independent HTTP, reviewed contract baseline, startup and shared infrastructure tests.
+- `npm run test:standards -w server` — Server coding and architectural standards tests.
+- `npm run test:local -w server` — Local API integration tests (requires the configured local stack).
+- `npm run verify:types` — Verify checked-in generated database types against the local schema. Use `npm run regen:types` after intentional schema changes.
+
+Passing CI does not replace real-database, migration replay/upgrade, authorization, concurrency or browser checks required by an implementation specification. See the [implementation status](docs/12-implementation-status.md) for recorded verification results, the [Supabase README](supabase/README.md#local-development) for database tooling, and the [Windows verification guide](docs/agents/windows-verification.md) for PowerShell and sandbox troubleshooting.
