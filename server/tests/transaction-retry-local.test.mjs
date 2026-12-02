@@ -353,9 +353,10 @@ test('real local operations retry with fresh authorization and one committed out
         { match: /^commit$/, codes: ['23505'] }, 503)
       assert.equal(result.attempts, 1)
       assert.deepEqual(result.value, { code: 'unavailable', requestId: result.operation })
-      const facts = result.queries.filter(({ text }) => /from public\.(?:tenants|community_accounts)\b/.test(text))
+      const facts = result.queries.filter(({ text }) => /from "public"\."(?:tenants|community_accounts)"/.test(text))
       assert.equal(facts.length, 1)
-      assert.match(facts[0].text, /for update of c\b/)
+      assert.match(facts[0].text, /left join lateral \(select "c"\."standing" from "public"\."community_accounts" as "c".* for update of "c"\) as "account" on true/)
+      assert.deepEqual(facts[0].parameters, [applicant.id, requestId, 'active', tenant])
       assert.equal(result.queries.some(({ text }) => text.includes('tenant_staff_assignments')), false)
       const audit = result.queries.findIndex(({ text, parameters }) =>
         text.startsWith('insert into "tenant_admin_actions"') && parameters.includes('community_join_withdrawn'))

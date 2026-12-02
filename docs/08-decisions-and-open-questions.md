@@ -1,5 +1,9 @@
 # Decisions and open questions
 
+## Typed withdrawal fact query — accepted 2026-12-02
+
+Convert `loadCommunityWithdrawalFacts` to the Kysely query builder. Preserve the [November 20 withdrawal locking decision](#community-entry-request-withdrawal-lock---accepted-2026-11-20): one statement, schema-qualified relations, exact caller/request matching, nullable left joins, and `FOR UPDATE OF c` only in the lateral account query for an active community. Use generated column types and narrow standing to its existing domain union; preserve the returned facts, denial behavior and transaction order. No other fact loader, service, schema, or hosted change is authorized.
+
 ## State conflict error code — accepted 2026-12-01
 
 Rename the application error code `stale_state` to `state_conflict` (HTTP 409). A conflict means that the current facts are incompatible with the requested operation; it does not establish that the request was ever valid or that the facts have subsequently changed. Use the same code when an exact community entry request is no longer available to consume. Retain all existing authorization checks, denial precedence, HTTP statuses, error response shapes and privacy boundaries, including nondisclosure of other users' requests. Do not distinguish revision mismatches with a separate stale-request code or introduce a compatibility alias. Update the existing error-code expectations and verify the reviewed HTTP registration/schema baseline without regenerating it. This supersedes only the previous failure-code spelling in the focused policy requirements decision; no schema or hosted changes are included.

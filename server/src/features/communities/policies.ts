@@ -81,18 +81,17 @@ export function loadCommunityStaffFacts({ tx, tenant, actor }: CommunityTransact
 }
 
 /** @factLoader */
-export async function loadCommunityWithdrawalFacts(tx: Tx, tenant: string, actor: string, requestId: string) {
-  return (await sql<{ operational_status: string; user_id: string | null; standing: Account['standing'] | null }>`
-    select t.operational_status,r.user_id,account.standing
-    from public.tenants t
-    left join app_private.community_account_requests r
-      on r.tenant_id=t.id and r.user_id=${actor} and r.id=${requestId}
-    left join lateral (
-      select c.standing from public.community_accounts c
-      where c.tenant_id=t.id and c.user_id=r.user_id and t.operational_status='active'
-      for update of c
-    ) account on true
-    where t.id=${tenant}`.execute(tx)).rows[0]
+export function loadCommunityWithdrawalFacts(tx: Tx, tenant: string, actor: string, requestId: string) {
+  return tx.withSchema('public').selectFrom('tenants as t')
+    .leftJoin('app_private.community_account_requests as r', join => join
+      .onRef('r.tenant_id', '=', 't.id').on('r.user_id', '=', actor).on('r.id', '=', requestId))
+    .leftJoinLateral(eb => eb.selectFrom('community_accounts as c')
+      .select('c.standing')
+      .whereRef('c.tenant_id', '=', 't.id').whereRef('c.user_id', '=', 'r.user_id')
+      .where('t.operational_status', '=', 'active')
+      .forUpdate('c').$narrowType<{ standing: Account['standing'] }>().as('account'), join => join.onTrue())
+    .select(['t.operational_status', 'r.user_id', 'account.standing'])
+    .where('t.id', '=', tenant).executeTakeFirst()
 }
 
 /** @factLoader */
