@@ -1,5 +1,7 @@
 # The Crowded Table — planning documents
 
+**JavaScript undefined-variable lint — locally verified 2026-12-02.** ESLint rejects undefined names in `.js`, `.mjs` and `.cjs` through the existing root gate and CI workflow. All 59 tracked JavaScript files and independent verification pass. See the [decision](08-decisions-and-open-questions.md#javascript-undefined-variable-lint--accepted-2026-12-02) and [verification record](12-implementation-status.md#javascript-undefined-variable-lint--2026-12-02).
+
 **Typed withdrawal fact query — locally verified 2026-12-02.** `loadCommunityWithdrawalFacts` now uses the Kysely query builder while preserving its single-statement lateral account lock and result contract. Both complete verification gates passed. See the [decision](08-decisions-and-open-questions.md#typed-withdrawal-fact-query--accepted-2026-12-02) and [verification record](12-implementation-status.md#typed-withdrawal-fact-query--locally-verified-2026-12-02). No schema or hosted changes are included.
 
 **State conflict error code — locally verified 2026-12-01.** HTTP 409 now uses `state_conflict` for incompatible current facts without assuming the request was previously valid. The [decision](08-decisions-and-open-questions.md#state-conflict-error-code--accepted-2026-12-01) and [verification record](12-implementation-status.md#state-conflict-error-code--locally-verified-2026-12-01) document the contract refinement and passing independent/local gates. No schema or hosted changes are included.

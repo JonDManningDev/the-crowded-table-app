@@ -1,5 +1,9 @@
 # Decisions and open questions
 
+## JavaScript undefined-variable lint — accepted 2026-12-02
+
+Apply ESLint `no-undef` to JavaScript (`.js`, `.mjs`, `.cjs`) with Node globals to catch unresolved references in tests, scripts and tooling before runtime. Keep generated, Git-ignored `server/test-results/` and `supabase/.temp/` out of lint traversal, alongside the existing `dist/` exclusion. Use existing root lint and CI; leave TypeScript rules, application behavior and dependencies unchanged. Verify a synthetic undeclared reference fails and existing JavaScript plus the independent verification gate pass. No database or hosted verification is required for this lint-only change.
+
 ## Typed withdrawal fact query — accepted 2026-12-02
 
 Convert `loadCommunityWithdrawalFacts` to the Kysely query builder. Preserve the [November 20 withdrawal locking decision](#community-entry-request-withdrawal-lock---accepted-2026-11-20): one statement, schema-qualified relations, exact caller/request matching, nullable left joins, and `FOR UPDATE OF c` only in the lateral account query for an active community. Use generated column types and narrow standing to its existing domain union; preserve the returned facts, denial behavior and transaction order. No other fact loader, service, schema, or hosted change is authorized.

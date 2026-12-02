@@ -9,7 +9,16 @@ import schemaDeclarationName from './server/scripts/eslint/schema-declaration-na
 import transportSchemaBoundary from './server/scripts/eslint/transport-schema-boundary.mjs'
 
 export default defineConfig([
-  globalIgnores(['**/dist/**']),
+  globalIgnores(['**/dist/**', 'server/test-results/**', 'supabase/.temp/**']),
+  {
+    files: ['**/*.{js,mjs,cjs}'],
+    languageOptions: {
+      globals: globals.node,
+    },
+    rules: {
+      'no-undef': 'error',
+    },
+  },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

@@ -1,5 +1,11 @@
 # Account and navigation implementation audit — 2026-10-16
 
+## JavaScript undefined-variable lint — 2026-12-02
+
+The [accepted lint change](08-decisions-and-open-questions.md#javascript-undefined-variable-lint--accepted-2026-12-02) enables `no-undef` for `.js`, `.mjs` and `.cjs` with Node globals. All 59 tracked JavaScript files pass. In-memory checks using the actual configuration reject the original unresolved-name pattern in all three extensions and accept declared names and Node globals; CLI stdin verification returns exit 1 for the invalid example. The initial root gate detected generated JavaScript in two Git-ignored local artifact directories; excluding only `server/test-results/` and `supabase/.temp/` resolved this without excluding tracked code.
+
+`npm.cmd run verify` passed root lint/layout, 279 client tests, HTTP and standards suites, TypeScript and build (existing Vite advisory only). The existing CI workflow invokes the same command; hosted CI execution remains unverified. No application code, dependencies, database or hosted environment changed; local database verification was not rerun for this lint-only checkpoint.
+
 ## Typed withdrawal fact query — locally verified 2026-12-02
 
 The [accepted typed-query conversion](08-decisions-and-open-questions.md#typed-withdrawal-fact-query--accepted-2026-12-02) replaces the raw statement and manually declared row type in `loadCommunityWithdrawalFacts` with Kysely's schema-qualified left joins, `leftJoinLateral`, `forUpdate('c')`, domain standing narrowing and `executeTakeFirst`. A scripted-driver check confirmed one statement with the same relation/column references, predicates, scoped account lock and nullable/absent-row behavior; `active` is now a bound parameter. The real retry test asserts the generated lateral join, lock target, single fact submission and all parameters without altering the rollback assertions.
