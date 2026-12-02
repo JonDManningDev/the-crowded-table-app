@@ -1,73 +1,292 @@
 # The Crowded Table
 
-A gaming-community app where users can create and manage communities and belong to more than one. The frontend currently combines real account/community-creation flows, personal-page stubs, and a sample Tegucigalpa community. Built with React, TypeScript, Vite, and React Compiler.
+## Summary and Features
 
-## Run locally
+The Crowded Table is a web app that provides a platform for building, facilitating, and sharing in community through board games and other face-to-face activities. It is a digital tool designed to drive in-person human connection.
 
-From the repository root:
+The cornerstone for the initial MVP build is the "Communities" feature. Communities are digital presences and online hubs of real-world networks and come with a set of tools allowing those responsible for them to curate those networks and help deliver the interactions that fuel them. These tools include community ownership mechanisms, customizable settings and page content, membership management, privacy controls, app-wide community discovery and directory, staff appointments with configurable privileges, notifications and announcements, and a suite of dedicated web pages to deliver other supporting features in a community-specific way. These last, additional features reflect a community's core activities and interactions: Events, Tables, Competitions, and Discussions.
 
-```sh
-npm install
-npm run dev
-```
+**Events** and **Tables** are get-togethers and activities on The Crowded Table. A "table" describes a gathering for a specific session of a particular game (boardgame or otherwise). Think "A Magical Mid-week Game Night: Terra Mystica (5 seats)" or "Weekend Warriors 5E Campaign: Session 12." An "event," on the other hand, is more general and is not tied to a specific play session, though it can have multiple tables associated with it. This means events can be as simple as "Movie Night at the Shop" or as complex as "Halloween Horror Game Extravaganza and Costume Party," which might include 5 separate tables where attendees can optionally sign up to play horror-themed games. In both cases The Crowded Table offers controls for location, timing, audience (public or member-only), reservations, and more. Events and tables can also have different levels of sponsorship, depending on the vision and configured policies of community owners. There can be "official" activities advertised and run directly by community staff, "community-public" activities hosted by authorized community members, or "private" invitation-only gatherings created between individuals in the community. Each of these happens under the broader umbrella of the associated community, so even unofficial activities can still contribute to the culture and sense of enjoyment within that community.
 
-Open the local URL printed by Vite to land on **My Home** (`/account/home`), a personal-feed stub. **My Communities** (`/account/communities`) combines fetched owned communities and the sample row. Both are tabs of **My Account**, alongside **Overview** (`/account`) and **Settings** (`/account/settings`). The community sections are **Community Home** (`/community/preview`), **Meet & Play** (`/community/preview/meet-play`), **Championship** (`/community/preview/championship`), **Discussion** (`/community/preview/discussion`), and **Profile** (`/community/preview/profile`). Old hash routes are unsupported; no compatibility redirects are installed.
+For those looking for competitive activities with an organized structure, The Crowded Table offers **Competitions**: a feature for organizing tournament brackets and leagues. In contrast to the standard, more casual tables, Competitions allow participating community members to keep score, be ranked, win recognition, and move through an organized flow of multiple game sessions at different times and venues. Whether it's **Magic: The Gathering**, **Warhammer**, **Monopoly**, or table tennis, the app can support an organized competition for any activity.
 
-For real authentication, copy `.env.example` to ignored `.env.local` and set the Supabase project URL and public publishable (or legacy anon) key. Never use a secret/service-role key in Vite variables. Restart Vite after changing environment configuration. Use `http://localhost:5173` for the currently configured hosted redirects; do not silently switch ports. Without public client configuration, the preview remains available and account forms report that services are not configured.
+Lastly, threaded throughout the app is the **Discussions** feature. This includes contextual communication, like chats for individual tables and events, as well as community forum posts and even direct messaging between users. Discussions are backed by tools for community moderation and user-level blocking so that the interactive experience can be cultivated to remain positive and enjoyable for every community member.
 
-Auth supports email/password signup, confirmation/resend, sign-in, persistent sessions, sign-out on this browser, and password recovery. `/auth/callback` completes confirmation and returns to My Home; `/auth/reset-password` keeps the user in the password-change flow. Deployment hosting must serve `index.html` for direct application-route requests (SPA fallback), including all account, auth, and sample-community paths, while serving assets normally. Vite supplies this fallback locally. This client-only implementation explicitly uses Supabase's implicit flow and consumes/removes callback credentials through the SDK. Reassess PKCE when introducing server-side rendering. Authentication grants no simulated membership or tenant permissions.
+## Current Status
 
-```sh
-npm run build
-npm run lint
-npm test
-npm run preview
-```
+**Last Updated**: December 2, 2026 at 1:53 PM
 
-If the machine's global npm launcher is broken but dependencies are already installed, use the local entry points:
+Some mocked behavior from the original demo still exists. The current focus is polishing up the current code of the API layer and establishing related expectations and verification structures to improve agentic code quality going forward. This should reduce rework and simultaneously increase development speed. Following this QA and training pass, I will return to building out the remaining user_accounts screens and then proceed to the Events and Tables features, with their corresponding slices of the Communities feature.
 
-```sh
-node node_modules/vite/bin/vite.js --host 127.0.0.1
-node node_modules/typescript/bin/tsc -b
-node node_modules/vite/bin/vite.js build
-node node_modules/eslint/bin/eslint.js .
-```
+## Tech Stack
 
-## Create a community
+### Client
 
-After signing in with a verified account, choose **Start New Community** in the My Communities tab. Enter a name, permanent unique handle, country, optional state/province and city, and community time zone. Participation is optional and unchecked initially. Creation calls `create_tenant` once: the database atomically creates the tenant, default settings, owner assignment, and (if selected) an approved community account. Ownership does not require participation.
+- **React** — Component-based user interface.
+- **React Router** — Client-side routing and navigation.
+- **React Compiler** — Automatic rendering optimizations.
+- **CSS Modules** — Component-scoped styling.
+- **CSS Custom Properties** — Semantic design tokens.
+- **Vite** — Development server and build tooling.
+- **Vitest & React Testing Library** — Client-side testing.
 
-**My Communities** reads saved tenants under owner-only database policies and remains available after refreshing and signing in again. It is an ownership list, not a public directory or tenant switcher. Global name/bio editing is implemented; curated profile UI, joining existing communities, and community management screens remain follow-up work. If a request fails without a definite result, check this list before retrying creation.
+### Server
 
-## Account implementation and deployment
+- **Node.js** — Server runtime.
+- **Fastify** — REST API framework.
+- **TypeBox** — Type-safe HTTP request and response schemas.
+- **Kysely** — Type-safe SQL query builder.
+- **node-postgres (pg)** — PostgreSQL driver and connection pooling.
+- **Kysely Codegen** — Database type generation.
+- **Node.js Test Runner** — API and integration testing.
 
-Global display name/bio and the two discovery preferences persist through verified-self PostgREST writes with column grants, RLS and trusted audit triggers. Account Overview alone shows the profile summary. Other overview statistics/interests/games, premium subscriptions and the Explore Premium Features destination remain explicit placeholders. `/community/preview/profile` still edits the sample community profile in memory, separately from the global profile.
+### Database
 
-Hosted testing Supabase (`fsnipgsrlclbnfepcbvz`) has seven migrations through `20261024000200`. The direct Data API/content-permission migration is deployed; 48 hosted PostgREST checks passed and synthetic test users/communities were removed. Current frontend account saves use the new schema; old RPC-based builds require updating. No frontend hosting deployment or environment switch was performed. See the [implementation audit](docs/12-implementation-status.md) for verification and remaining scope.
+- **PostgreSQL** — Relational database.
+- **Supabase** — Managed PostgreSQL platform.
+- **pgTAP** — Database testing.
 
-## Explore the prototype
+### Authentication
 
-Current design note (2026-10-12): the member/guest paywalls and payment simulations described below are legacy prototype behavior awaiting removal in the domain refactor. [Accepted plans](docs/08-decisions-and-open-questions.md#events-tables-and-invitations--2026-10-12) defer payments and paid memberships to a late stage. The planned table flow supports automatic/manual whole-group confirmation with no response window; the prototype does not yet implement the complete new domain model.
+- **Supabase Auth** — User authentication, account recovery and session management.
+- **Supabase JS SDK** — Client-side session management and server-side identity verification.
 
-The sidebar's name, subtitle, location, five community links, and motto belong to the sample community. The lower account area contains a single padded account link and shows the real account identity when signed in. It stays active across account pages; the mobile personal navigation uses the same single account destination. My Communities and My Home remain in the account tabs. My Home has clearly marked placeholders for community updates, upcoming RSVPs, and interest/history-based event suggestions; it does not currently load personal activity. My Communities includes the sample as a labeled row alongside fetched owned communities, without claiming it is joined. The account row links to Overview and uses the persisted display name with a one-character badge and ellipsis truncation.
+### Shared Development Tooling
 
-The community preview starts as sample member Ana M.; use **Preview as Member / Guest** to compare simulated access. Community activities/profile edits remain in-memory and refreshing restores sample data. Simulated payments never charge anyone. The auth bar and global preview disclaimer are removed. Sign Out is at the right of the breadcrumb; signed-out users get Sign in/Create Account there. Community creation returns to the consolidated My Communities tab. The five preview sections still use sample data. Client-side preview gating is not production security, and installed/offline PWA support remains unimplemented.
+- **TypeScript** — Static typing across the client and server.
+- **npm Workspaces** — Monorepo dependency and package management.
+- **ESLint** — Static code analysis and architectural rule enforcement.
+- **Supabase CLI & Docker** — Local database environment and migration management.
 
-See the [prototype guide](docs/10-frontend-prototype.md) for the available flows, design decisions, and limitations. See the [UI style guide](docs/13-ui-style-guide.md) for canonical control patterns. See [planning documents](docs/README.md) for the product and architecture plans, and `docs/visuals/` for the reference infographics.
+## Directory Structure
 
-## Source layout
+### Top-level Folders
 
-These paths describe the current implementation. The [canonical client architecture](docs/05-frontend-patterns.md) and [illustrative layout/refactor inventory](docs/07-file-structure.md) guide upcoming work; they distinguish accepted boundaries from conventions and structures to introduce only when needed.
+- `client/`: the client workspace: React source, public assets, HTML, Vite/Vitest and frontend TypeScript configuration.
+- `server/`: the API workspace: Fastify routes/services/policies, generated public/private Kysely database types, startup configuration, setup scripts and integration tests.
+- `supabase/`: migrations, database configuration, preflight queries and access-verification tooling.
+- `docs/`: product decisions, architecture, implementation evidence and operational instructions.
 
-- `src/App.tsx`: application composition, membership preview, and shared dialogs; `src/app/router.tsx` composes React Router routes and `src/app/navigation.ts` owns shared URL constants.
-- `src/app/layout/`: community sidebar and personal navigation.
-- `src/features/`: community Home/events, Meet & Play, Championship, Discussion (legacy `Community.tsx`), and community Profile.
-- `src/features/Auth.tsx`, `CreateCommunity.tsx`: real authentication flows and community creation.
-- `src/features/user-accounts/pages/`: UserAccountPage and PremiumFeaturesPage; `components/`: AccountOverviewTab, MyHomeTab, MyCommunitiesTab, AccountSettingsTab and their account-specific children (including OwnedCommunities, AccountPreferencesPanel and PremiumFeaturesPanel).
-- `src/features/auth/accountContext.ts`: safe account summary for application UI, separate from the mock community profile.
-- `src/lib/`: Supabase setup/generated schema types and current tenant-creation helpers (domain helpers are a refactor candidate).
-- `src/mock/`: typed sample data, in-memory state/actions, date formatting.
-- `src/components/`: reusable controls, local vector game art, activity cards/details; `primitives/Controls.tsx` provides semantic links, action links, buttons and route-aware navigation with shared CSS Module styles.
-- `src/index.css`, `src/App.css`, and feature `.css` files: current global visual system and layouts; component styles will migrate to CSS Modules.
+The root package owns repository commands, common TypeScript/ESLint tooling and one `package-lock.json`. Workspace-scoped manifests declare application dependencies.
 
-The illustrations and icons are local SVG components. Google Fonts supplies DM Sans and Libre Caslon Display when available; system sans-serif and Georgia are fallbacks. Real account flows use `@supabase/supabase-js`; component tests use Vitest and Testing Library.
+### Feature-oriented Organization
+
+Features are the collections of related app functionality described in "Summary and Features." Both client and server workspaces share a mirrored `/src/features` path to contain their respective portions of the codebase for each feature. This mirroring makes it easier for a developer to predict where corresponding logic can be found when working in either workspace. Carrying this optimization for consistency and predictability even further, every feature folder follows the same organizational pattern as every other feature folder within its same workspace (client or server).
+
+#### Client Pattern
+
+| File / Folder | -------------------------------------- Contents / Description -------------------------------------- |
+| ------------- | ---------------------------------------------------------------------------------------------------- |
+| `/components` | Smaller React components imported as children and composed by the parent page components             |
+| `/pages`      | Larger React components, each with an associated URL path, that shape the content areas of UI views  |
+| `api.ts`      | Client-side callers for the associated API layer endpoints                                           |
+| `hooks.ts`    | Middle layer coordinating data fetchers (client-side API) and data consumers (React components)      |
+| `types.ts`    | Client-side types used by the other files                                                            |
+
+Client feature code is subdivided into 4 conceptual layers of responsibility:
+
+- **The request layer** (`api.ts`)
+- **The hook layer** (`hooks.ts`)
+- **The display layer** (`/components` and `/pages`)
+- **The type layer** (`types.ts`).
+
+The subdivisions provide separation of concerns so that the client codebase is easier to modify, maintain, and understand. In particular, Hooks (e.g. `UseAccountPreferences`) are used so that the request layer can focuse purely on making HTTP requests to API endpoints, while the display layer can focuse purely on rendering the UI with data obtained by the request layer, without ever calling it directly. Instead, the hooks call the client-side API functions and package any returned data for use by the display layer components that need it. Finally, the `types.ts` files of the type layer act as a respository providing the shared vocabulary for the other layers to function.
+
+#### Server Pattern
+
+| ----- File ----- | -------------------------------------- Contents / Description ---------------------------------- |
+| ---------------- | ------------------------------------------------------------------------------------------------ |
+| `json-schema.ts` | TypeBox-powered JSON Schema repository for Fastify request validation and response serialization |
+| `policies.ts`    | Authorization logic repository including functions for fetching and assessing request conditions |
+| `routes.ts`      | Fastify route compositions that call service methods                                             |
+| `service.ts`     | Service methods for corresponding routes                                                         |
+| `types.ts`       | Server-side types used by service methods                                                        |
+
+Server feature code is subdivided into 4 conceptual layers of responsibility:
+
+- **The type layer** (`json-schema.ts` and `types.ts`)
+- **The authorization layer** (`policies.ts`)
+- **The route layer** (`routes.ts`)
+- **The service layer** (`service.ts`)
+
+The route layer handles directing Client HTTP requests to the appropriate methods of the service layer and supplying those methods with the parameters they need to function. Through Fastify and the JSON schema supplied by the type layer (specifically `json-schema.ts` files), the route layer also handles basic request verification and response serialization, without requiring additional hand-written functions and logic.
+
+The methods and functions of the service layer can then focus on the business logic for processing each request. For every request that requires specific authorization beyond being a valid app user (e.g. signing up to a private community event) service functions call to specialized functions in the authorization layer to handle those determinations.
+
+These specialized authorization functions are divided into "fact loaders," which are functions that make focused queries to the database to return the necessary facts to decide authorization, and "requirement functions," which read that loaded data and compare it against their logic to enforce authorization requirements. Most requirement functions represent a single criterion of eligibility and are, therefore, narrowly-focused and composable so that combinations of them can represent the full scope of a more complex authorization decision.
+
+Supplying the authorization and service layers are typical TypeScript types from `types.ts` instead of from `json-schema.ts`. This is out of preference rather than necessity. The types produced by TypeBox for use in the requests and responses of `routes.ts` could also be used in `service.ts` and `policies.ts`, but I find them harder to comprehend at a glance than standard TypeScript. By using 2 sources of type truth, I accept the tradeoff that they will need to be kept in sync, while I get to keep both the efficiency of Fastify's request and response tooling, via JSON Schema, and the ease of comprehension when reviewing service logic that comes from standard TypeScript syntax.
+
+## API Documentation
+
+The Fastify API handles application data. Authentication itself (including registration, login and password recovery) is handled through Supabase Auth. All application API endpoints require a valid Supabase access token in the `Authorization: Bearer <token>` header, except for the three public community endpoints listed below and health checks. The public community endpoints accept an optional access token, but reject an invalid token if one is supplied. Health checks do not require authentication. Protected operations are subject to the relevant authorization rules, documented in the [intended access matrix](docs/16-intended-access-matrix.md).
+
+In local development, the API is available at `http://127.0.0.1:3001`, and Vite proxies requests under `/api` to that address. The list below describes the 41 explicitly registered HTTP operations. Fastify also provides a corresponding `HEAD` route for each of the 28 `GET` routes, with the same authorization requirements and no response body. For exact path parameters, query parameters, JSON request bodies and response schemas, see the feature's route and TypeBox schema files:
+
+- Communities: [`routes.ts`](server/src/features/communities/routes.ts) and [`json-schema.ts`](server/src/features/communities/json-schema.ts).
+- User Accounts: [`routes.ts`](server/src/features/user-accounts/routes.ts) and [`json-schema.ts`](server/src/features/user-accounts/json-schema.ts).
+
+Application errors use a JSON response containing `code` and `requestId`. In particular, HTTP 409 with `code: "state_conflict"` means the requested operation is incompatible with the current state; it does not necessarily indicate that a previously valid request became stale.
+
+### Communities
+
+#### Public Access and Standing
+
+- `GET /api/community-standings` — Retrieve the community account standing reference.
+- `GET /api/public/communities/:slug` — Retrieve public landing information for a specific community.
+- `GET /api/public/communities/:slug/directory` — List publicly visible community directory entries.
+
+#### Creation and Lifecycle
+
+- `POST /api/communities` — Create a new community.
+- `POST /api/communities/:tenantId/commands` — Execute a community lifecycle command. The JSON body specifies the command with `kind`:
+  - Community participation: `join`, `deactivate`, `reactivate`, `withdraw`, `approve`, `suspend`, `remove`, `clear`.
+  - Staff assignments and permissions: `grant`, `resume`, `revoke`, `reappoint`, `permissions`.
+  - Community archive/restore: `archive` with `archived` set to `true` or `false`.
+  - Each command has its own required fields and authorization conditions.
+
+#### Requests and Reviews
+
+- `GET /api/communities/:tenantId/me/request` — Retrieve the current user's community entry request.
+- `GET /api/communities/:tenantId/accounts/:target/review` — Retrieve information for reviewing a specific community account.
+- `GET /api/communities/:tenantId/staff-candidates` — List eligible candidates for staff appointments.
+- `GET /api/communities/:tenantId/activation-requests` — List pending community entry requests.
+
+#### Profiles and Preferences
+
+- `GET /api/communities/:tenantId/accounts/:userId/profile` — Retrieve a specific user's community profile when visible to the requesting user.
+- `PATCH /api/communities/:tenantId/me/profile` — Update the current user's community profile.
+- `GET /api/communities/:tenantId/me/preferences` — Retrieve the current user's community-specific preferences.
+- `PATCH /api/communities/:tenantId/me/preferences` — Update the current user's community-specific preferences.
+
+#### Configuration and Page Content
+
+- `GET /api/communities/:tenantId/details` — Retrieve the community's details.
+- `PATCH /api/communities/:tenantId/details` — Update the community's details.
+- `GET /api/communities/:tenantId/settings` — Retrieve the community's settings.
+- `PATCH /api/communities/:tenantId/settings` — Update the community's settings.
+- `GET /api/communities/:tenantId/copy` — Retrieve customized community page content.
+- `PUT /api/communities/:tenantId/copy/:contentKey` — Save custom content for a specific community page content key.
+- `DELETE /api/communities/:tenantId/copy/:contentKey` — Remove a content override, restoring the default content.
+
+#### Directories and Account Records
+
+- `GET /api/communities/:tenantId/directory` — List entries in the community member directory.
+- `GET /api/communities/:tenantId/accounts` — List community account records for the community owner.
+- `GET /api/communities/:tenantId/accounts/:userId` — Retrieve a specific community's account record for a user.
+
+#### Staff and Participant Permissions
+
+- `GET /api/communities/:tenantId/staff` — List community staff records.
+- `GET /api/communities/:tenantId/staff/:userId` — Retrieve a specific user's community staff record.
+- `GET /api/communities/:tenantId/participant-permissions` — List community participant permission records.
+- `GET /api/communities/:tenantId/accounts/:userId/permissions` — Retrieve a specific community account's participant permissions.
+- `PATCH /api/communities/:tenantId/accounts/:userId/permissions` — Update a community account's participant permissions.
+
+#### Audit History
+
+- `GET /api/communities/:tenantId/history` — Retrieve authorized, paginated community audit history.
+
+### User Accounts
+
+- `GET /api/me/preferences` — Retrieve the current user's account preferences.
+- `PUT /api/me/preferences` — Update the current user's account preferences.
+- `GET /api/me/profile` — Retrieve the current user's global profile.
+- `PUT /api/me/profile` — Save the current user's global profile.
+- `GET /api/me/communities` — List the current user's community relationships.
+- `GET /api/profiles` — Search for discoverable global profiles.
+- `GET /api/profiles/:userId` — Retrieve another user's global profile when visible to the requesting user.
+- `GET /api/me/blocks` — List the users the current user has blocked.
+- `PUT /api/me/blocks/:userId` — Block a user.
+- `DELETE /api/me/blocks/:userId` — Unblock a user.
+
+### Health
+
+- `GET /health/live` — Check whether the API process is running (`{ "live": true }`).
+- `GET /health/ready` — Check whether the API is ready to serve requests, including database runtime readiness (`{ "ready": true }` on success; HTTP 503 if unavailable).
+
+## User Views
+
+## Local Installation Instructions
+
+These instructions run the client, API, database and authentication services locally, independently of any hosted Supabase project. Run the commands from the repository root after cloning. On Windows PowerShell, use `npm.cmd` and `npx.cmd` if script execution policy blocks `npm` or `npx`.
+
+1. **Install prerequisites:**
+   - Node.js 22.22.2 (the version used in CI) or a newer compatible LTS release, including npm.
+   - Git.
+   - Docker, running before starting Supabase. The Supabase CLI is invoked via `npx`, so a separate global installation is not required.
+
+2. **Clone the repository:**
+
+   ```sh
+   git clone https://github.com/JonDManningDev/the-crowded-table-app.git
+   cd the-crowded-table-app
+   ```
+
+3. **Install dependencies:**
+
+   ```sh
+   npm ci
+   ```
+
+4. **Start local Supabase and apply database migrations:**
+
+   ```sh
+   npx --yes supabase start
+   npx --yes supabase migration up --local
+   ```
+
+5. **Set up environment variables:**
+
+   ```sh
+   npm run setup:local -w server
+   ```
+
+   On a fresh local stack, this configures the restricted application database login and generates `server/.env.local` and `client/.env.local-api.local`. Keep these files local and out of version control. The client file contains public Supabase Auth configuration; the database credential and cursor key belong only in the server file.
+
+   When returning to an already configured stack, reuse the existing files and credentials rather than rotating them. If local endpoints have changed, reconcile the saved configuration with the local Supabase status before starting the app.
+
+6. **Start the API server:**
+
+   ```sh
+   npm run dev:api:local
+   ```
+
+   The API listens at `http://127.0.0.1:3001` by default. Check [API readiness](http://127.0.0.1:3001/health/ready) before starting the client.
+
+7. **Start the client:**
+
+   In a separate terminal, from the repository root:
+
+   ```sh
+   npm run dev:local
+   ```
+
+8. **Visit the app in your browser:**
+   - Go to [http://localhost:5173](http://localhost:5173).
+   - Register a new account with a password of at least 12 characters, then use the local email inbox at [http://localhost:54324](http://localhost:54324) to confirm your email address.
+   - Supabase Studio is available at [http://localhost:54323](http://localhost:54323).
+
+Use the `:local` development commands for this setup. `npm run dev` and `npm run dev:api` target the separately configured hosted development database instead. See the [local database development instructions](supabase/README.md#local-development) for additional setup and migration guidance.
+
+## Verification
+
+Run these commands from the repository root:
+
+| Command | Verification |
+| --- | --- |
+| `npm test` | Client tests, database-independent server HTTP/contract and shared infrastructure tests, and server coding standards tests. |
+| `npm run verify` | ESLint (including JavaScript undefined-variable checks), feature layout validation, all `npm test` suites, TypeScript checks and client production build. No Docker or Supabase credentials required. |
+| `npm run verify:local` | Real local Auth/API integration, authorization, concurrency, retry and audit checks, database type and catalog verification, local Data API and policy tests, pgTAP and SQL lint. |
+
+GitHub Actions runs `npm run verify` on branch pushes and pull requests. For full automated local verification, run both `npm run verify` and `npm run verify:local`; the latter does not include the former. Run `npm run verify:local` against an already configured local Supabase stack with current migrations and the existing `server/.env.local` runtime credential. The local suites manage their own test fixtures and API listeners. Neither command starts, resets, migrates or reconfigures the database. SQL lint checks both `public` and `app_private` and fails on warnings or errors.
+
+For focused verification:
+
+- `npm test -w client` — Client tests.
+- `npm run test:http -w server` — Database-independent HTTP, reviewed contract baseline, startup and shared infrastructure tests.
+- `npm run test:standards -w server` — Server coding and architectural standards tests.
+- `npm run test:local -w server` — Local API integration tests (requires the configured local stack).
+- `npm run verify:types` — Verify checked-in generated database types against the local schema. Use `npm run regen:types` after intentional schema changes.
+
+Passing CI does not replace real-database, migration replay/upgrade, authorization, concurrency or browser checks required by an implementation specification. See the [implementation status](docs/12-implementation-status.md) for recorded verification results, the [Supabase README](supabase/README.md#local-development) for database tooling, and the [Windows verification guide](docs/agents/windows-verification.md) for PowerShell and sandbox troubleshooting.

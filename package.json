@@ -3,39 +3,33 @@
   "private": true,
   "version": "0.1.1",
   "type": "module",
+  "workspaces": [
+    "client",
+    "server"
+  ],
   "scripts": {
-    "test": "vitest run",
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "lint": "eslint .",
-    "preview": "vite preview"
-  },
-  "dependencies": {
-    "@supabase/supabase-js": "^2.117.2",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8",
-    "react-router": "^8.4.0"
+    "test": "npm test -w client && npm run test:http -w server && npm run test:standards -w server",
+    "dev": "npm run dev -w client",
+    "dev:api": "npm run start:hosted-db -w server",
+    "dev:local": "npm run dev:local -w client",
+    "dev:api:local": "npm start -w server",
+    "build": "npm run check -w server && npm run build -w client",
+    "lint": "eslint . && node server/scripts/check-feature-layout.mjs",
+    "verify": "npm run lint && npm test && npm run build",
+    "verify:local": "npm run test:local -w server && npm run test:types:local -w server && node --test server/tests/policy-catalog-local.test.mjs && node --env-file=server/.env.local supabase/tests/direct_data_api.mjs && node --env-file=server/.env.local server/tests/hosted-policy-local.mjs && npx --yes supabase test db --local && npx --yes supabase db lint --local --schema public,app_private --level warning --fail-on warning",
+    "regen:types": "npm run regen:types -w server",
+    "preview": "npm run preview -w client",
+    "verify:types": "npm run verify:types -w server"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.7",
     "@eslint/js": "^10.0.1",
-    "@rolldown/plugin-babel": "^0.2.3",
-    "@testing-library/react": "^16.3.3",
-    "@testing-library/user-event": "^14.6.7",
-    "@types/babel__core": "^7.20.5",
     "@types/node": "^24.13.3",
-    "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.7",
-    "@vitejs/plugin-react": "^6.1.1",
-    "babel-plugin-react-compiler": "^1.0.0",
     "eslint": "^10.10.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.6",
     "globals": "^17.12.0",
-    "jsdom": "^30.1.1",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.69.0",
-    "vite": "^8.3.0",
-    "vitest": "^5.0.3"
+    "@supabase/supabase-js": "^2.117.2"
   }
 }

@@ -1,0 +1,195 @@
+import type { Transaction } from 'kysely'
+import type { AppDatabase } from '../../database.ts'
+import type { DB } from '../../database.types.ts'
+import type { AuditCategory, AuditEvent } from '../../shared/audit-event-recorder.ts'
+import type { DirectoryCursors } from '../../directory-cursors.ts'
+import type { createCommunityService } from './service.ts'
+
+// Public access and standing
+export type SlugParams = { slug: string }
+
+// Creation and lifecycle
+export const staffFlags = [
+  'can_approve_users',
+  'can_grant_staff',
+  'can_modify_content',
+  'can_discipline_users',
+  'can_discipline_staff',
+  'can_manage_community_activities',
+  'can_manage_official_activities',
+  'can_manage_community_permissions',
+  'can_see_private_events',
+  'can_manage_settings',
+  'can_moderate_all_chats',
+  'can_audit_community_accounts',
+  'can_audit_staff_accounts',
+] as const
+export type StaffFlag = typeof staffFlags[number]
+export type StaffPermissions = Record<StaffFlag, boolean>
+export type Staff = {
+  role: 'owner' | 'admin'
+  status: 'active' | 'paused' | 'revoked'
+  permissions: StaffPermissions
+}
+export type CuratedProfile = { displayName: string; bio: string | null }
+export type CreateCommunityInput = {
+  name: string; slug: string; country: string; timezone: string; region: string; city: string; profile: CuratedProfile
+}
+export type CommunityDisciplineInput = { target: string; revision: string; reason?: string }
+export type CommandResult = { outcome: string; tenantId: string; revision?: string; requestId?: string }
+export type CommunityTransactionContext = { tx: Tx; tenant: string; actor: string; auditEvents: AuditEvent[] }
+
+// Requests and reviews
+export type OwnCommunityRequest = { request_id: string; kind: 'join' | 'reactivation'; requested_at: string }
+export type OwnCommunityRequestResponse = { request: OwnCommunityRequest | null }
+export type AccountReview = { standing: 'pending' | 'approved' | 'suspended' | 'inactive'; revision: string; request_id: string | null }
+export type StaffCandidate = { tenant_id: string; user_id: string; standing: 'approved'; display_name: string | null;
+  staff_role: 'owner' | 'admin' | null; staff_status: 'active' | 'paused' | 'revoked' | null }
+export type CommunityRequest = { id: string; kind: 'join' | 'reactivation'; user_id: string; requested_at: Date;
+  revision: string; standing: AccountReview['standing']; first_approved_at: Date | null;
+  has_disciplinary_restriction: boolean; display_name: string | null }
+export type CommunityReadPage<T> = { rows: T[]; next: string | null }
+export type ReviewParams = { tenantId: string; target: string }
+export type AfterQuery = { after?: string }
+export type MissingRequest = { status: 404 }
+
+// Profiles and preferences
+export type CommunityProfileInput = { display_name: string; bio: string | null }
+export type CommunityProfile = CommunityProfileInput & {
+  tenant_id: string; user_id: string; created_at: Date; updated_at: Date
+  created_by: string | null; updated_by: string | null
+}
+
+export type CommunityPreferences = {
+  show_global_profile: boolean; allow_direct_messages: boolean; allow_private_invitations: boolean
+}
+export const communityPreferenceFields = ['show_global_profile','allow_direct_messages','allow_private_invitations'] as const
+export type AccountParams = { tenantId: string; userId: string }
+
+// Configuration and copy
+export const settingFields = ['auto_approve_users','pause_community_events','allow_public_directory_visibility'] as const
+export type CommunitySettings = Record<typeof settingFields[number],boolean>
+export const copySlots = {
+  'community.hero.eyebrow': 120, 'community.hero.heading': 200, 'community.hero.description': 500,
+  'community.welcome.eyebrow': 120, 'community.welcome.heading': 200, 'community.welcome.body': 2000,
+  'community.welcome.emphasis': 500,
+} as const
+export type CopyKey = keyof typeof copySlots
+export type CommunityDetailsInput = {
+  name: string; country_code: string; state_province: string | null; city: string | null; timezone: string
+}
+export type Attribution = { created_at: Date; updated_at: Date; created_by: string | null; updated_by: string | null }
+export type CommunityDetails = CommunityDetailsInput & Attribution & { id: string; slug: string; operational_status: 'active' | 'archived' }
+export type CommunitySettingsRecord = CommunitySettings & Attribution & { tenant_id: string }
+export type PublicCopy = { tenant_id: string; content_key: CopyKey; text_value: string }
+export type CommunityCopy = PublicCopy & Attribution
+export type CommunityLanding = CommunityDetailsInput & { id: string; slug: string; auto_approve_users: boolean;
+  allow_public_directory_visibility: boolean; overrides: PublicCopy[] }
+export type ConfigurationKind = 'details' | 'settings' | 'copy'
+export type CopyParams = { tenantId: string; contentKey: CopyKey }
+export type CopyInput = { text_value: string }
+export type CopyChange = { key: CopyKey; text?: string }
+
+// Directories and account facts
+export type AccountFacts = {
+  tenant_id: string; user_id: string; standing: 'pending' | 'approved' | 'suspended' | 'inactive'
+  first_approved_at: Date | null; has_disciplinary_restriction: boolean
+  created_at: Date; updated_at: Date; created_by: string | null; updated_by: string | null
+}
+export type RoleBadge = 'owner' | 'admin' | null
+// JSON projection timestamps are strings; top-level pg timestamps are Dates.
+type JsonAccountFacts = Omit<AccountFacts, 'created_at' | 'updated_at' | 'first_approved_at'> & {
+  created_at: string; updated_at: string; first_approved_at: string | null
+}
+export type MemberDirectoryRow = { account: JsonAccountFacts; profile: Pick<CommunityProfile, 'display_name'> | null; staff_role: RoleBadge }
+export type PublicDirectoryRow = { display_name: string; staff_role: RoleBadge }
+export type DirectoryQuery = { limit?: string; cursor?: string }
+export type DirectoryPage<T> = { rows: T[]; next: string | null }
+
+// Staff and participant permissions
+type Identity = { tenant_id: string; user_id: string }
+export type StaffRecord = Identity & Attribution & StaffPermissions & {
+  role: 'owner' | 'admin'; status: 'active' | 'paused' | 'revoked'
+}
+export type ParticipantPermissions = Identity & Attribution & { can_post_public_events: boolean }
+export type RecordQuery = { cursor?: string; limit?: string }
+export type RecordPage<T> = { rows: T[]; next: string | null }
+export type RecordKind = 'staff' | 'participant'
+export type Records = { staff: StaffRecord; participant: ParticipantPermissions }
+export type ParticipantPermissionInput = { can_post_public_events: boolean }
+
+// Audit history
+export type HistoryCategory = AuditCategory
+export type HistoryQuery = {
+  target?: string
+  category?: HistoryCategory
+  eventId?: string
+  cursor?: string
+  limit?: string
+}
+export type HistoryEntry = {
+  id: string
+  tenant_id: string
+  action: string
+  target_user_id: string | null
+  content_key: string | null
+  created_at: string
+  created_by: string | null
+  operation_id: string
+  reason: string | null
+  details: Record<string, unknown>
+  categories: HistoryCategory[]
+}
+export type HistoryPage = { rows: HistoryEntry[]; next: string | null }
+export type Position = { time: string; id: string }
+
+// Internal helpers
+export type Tx = Transaction<DB>
+export type TenantParams = { tenantId: string }
+export interface CommunityDependencies { db: AppDatabase; cursors: DirectoryCursors }
+export type CommunityService = ReturnType<typeof createCommunityService>
+export type PublicCommunityOperations = Pick<CommunityService, "getCommunityStandingReference" | "readCommunityLanding" | "getPublicCommunityDirectory">
+export type ProtectedCommunityOperations = Pick<CommunityService,
+  "createCommunity"
+  | "joinCommunity"
+  | "deactivateOwnCommunityAccount"
+  | "reactivateOwnCommunityAccount"
+  | "withdrawCommunityEntryRequest"
+  | "approveJoinCommunityRequest"
+  | "suspendCommunityAccount"
+  | "removeUserFromCommunity"
+  | "clearCommunityAccountRestriction"
+  | "grantCommunityStaffAssignment"
+  | "resumeCommunityStaffAssignment"
+  | "revokeCommunityStaffAssignment"
+  | "reappointCommunityStaff"
+  | "changeCommunityStaffPermissions"
+  | "archiveCommunity"
+  | "restoreCommunity"
+  | "readOwnCommunityEntryRequest"
+  | "reviewAccount"
+  | "staffCandidates"
+  | "pendingRequests"
+  | "readProfile"
+  | "saveOwnProfile"
+  | "readOwnPreferences"
+  | "saveOwnPreferences"
+  | "readDetails"
+  | "saveDetails"
+  | "readSettings"
+  | "saveSettings"
+  | "readCopy"
+  | "saveCopy"
+  | "deleteCopy"
+  | "memberDirectory"
+  | "ownerAccounts"
+  | "accountFacts"
+  | "listStaff"
+  | "readStaff"
+  | "listParticipantPermissions"
+  | "readParticipantPermissions"
+  | "saveParticipantPermissions"
+  | "history">
+
+// Caller-only archive-safe card facts; no account/profile/private fields.
+export type CommunityRelationship = { tenant_id: string; is_owned: boolean; is_managed: boolean; is_member: boolean }

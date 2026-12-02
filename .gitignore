@@ -7,9 +7,10 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
+# Dependencies in the root and all workspaces
+**/node_modules/
+/client/dist/
+/client/dist-ssr/
 *.local
 
 # Editor directories and files
@@ -26,3 +27,11 @@ dist-ssr
 # Supabase local runtime state (migrations/configuration remain versioned)
 supabase/.temp/
 supabase/.branches/
+
+# Generated verification reports; reviewed inputs belong in server/tests/fixtures/.
+/server/test-results/
+
+# Local development artifacts
+/.cache/
+/.playwright-mcp/
+/.scratch/

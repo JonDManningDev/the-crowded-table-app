@@ -1,5 +1,47 @@
 # Application file structure and client refactor
 
+**Public access delivery scope revised 2026-11-18.** [Document 27](27-community-public-access-simplification-plan.md) limits the current checkpoint to retiring two stored/API visibility settings and verifying retained behavior. Preserve the mock/sample community as-is, including existing gates, routes, Profile, Home and activity simulations. The agreed good-standing section gates, join/status and any-account own-Profile model remain future feature work; earlier proposed gate-preservation exceptions are not authorized in this cleanup. About, History and real admission/chat also remain deferred.
+
+## Server product feature nesting — accepted 2026-11-17
+
+Locally verified audit ownership refinement (2026-11-30): `server/src/shared/audit-event-recorder.ts` houses stateless event construction and recording helpers and audit types/categories. `server/src/database.ts` retains actor transaction and retry ownership. The top-level `audit-service.ts` and its application composition dependency are removed; see [ADR 0002](adr/0002-transactional-audit-batching.md) and the [local verification record](12-implementation-status.md#audit-transaction-ownership--locally-verified-2026-11-30).
+
+The [accepted folder rule](08-decisions-and-open-questions.md#server-product-feature-nesting--accepted-2026-11-17) puts `communities` and `user-accounts` under `server/src/features/`, retaining their five-file structure. Only implemented server features with corresponding folders in `client/src/features/` belong there. `server/src/health/` and shared infrastructure remain outside `features/`. This supersedes the earlier root-level feature locations without changing client organization or feature responsibilities.
+
+Mechanical enforcement: root lint checks exact, case-sensitive client counterparts, misplaced product and infrastructure directories, loose source files, implementation-bearing TypeScript and the required five files (`routes.ts`, `json-schema.ts`, `types.ts`, `policies.ts`, `service.ts`) for communities and user accounts. It does not require server counterparts for every client feature, impose the five-file structure on future features or check health's internal file structure. Inspect meaningful feature ownership and implementation in review; the structural check cannot establish those semantics.
+
+## Accepted policy and service ownership — 2026-11-13
+
+The [December 1 focused requirement convention](08-decisions-and-open-questions.md#focused-policy-requirements--accepted-2026-12-01) refines policy evaluation within the same five-file layout. Requirements evaluate and enforce named Boolean business conditions; separate decision functions are optional where independently useful.
+
+Communities and user accounts use the five-file feature structure established by [ADR 0001](adr/0001-api-policy-ownership.md). The [service-owned result SQL follow-up](25-service-owned-result-sql-spec.md), published as [issue #23](https://github.com/JonDManningDev/the-crowded-table-app/issues/23), retains that structure and revises SQL ownership. Policies own fact loaders and their fact-gathering SQL, pure decisions, requirements and associated types. Services own their result-query SQL and express audience conditions inline, with no named audience variables or extracted predicate functions. The follow-up is locally implemented and verified in checkpoints `bf85bc5` and `32763ee`. The four-file and triad descriptions below retain their dated historical scope.
+
+## Approved Fastify target — 2026-11-04
+
+The [refactoring plan](22-fastify-architecture-refactoring-plan.md#1-scope-and-target-structure) defines the backend structure and section order. The accepted [four-file follow-up](22-fastify-architecture-refactoring-plan.md#7-four-file-feature-follow-up--2026-11-10) gives communities and user accounts exactly `routes.ts`, `json-schema.ts`, `types.ts`, and `service.ts`. Routes own URLs/HTTP integration, JSON schemas own TypeBox transport definitions, types own service/dependency/helper contracts and associated declarative constants, and services own execution/database work. Matching operation sections remain across routes, JSON schemas and services; types follow those operations where applicable. Health retains its routes/service/schema triad. Health uses Liveness then Readiness sections, and its service receives only `checkReadiness`. Root token verification, HTTP authentication, error handling, actor transactions, directory cursors, and database verification retain their designated owners. `app.ts` composes services and plugins, and `index.ts` owns startup and resource cleanup. See the [Phase 5 verification summary](12-implementation-status.md#fastify-refactor-phase-5--2026-11-04) and the [workspace ownership follow-up](22-fastify-architecture-refactoring-plan.md#6-workspace-ownership-and-typebox-follow-up--2026-11-09).
+
+## Approved client/server workspace restructuring — 2026-11-03
+
+The user approved a dedicated `@crowded-table/client` npm workspace beside `server/`, with one root lockfile and root command orchestration. Move frontend source, public assets, HTML, Vite/Vitest/TypeScript configuration and browser environment files into `client/`; keep the internal feature organization and runtime behavior. Each workspace owns the HTTP definitions its features use. Generated public-schema database types live at `server/src/database.types.ts`. The browser uses the Supabase SDK for Auth independently of those types.
+
+Implemented and verified locally. The current top-level layout is:
+
+```text
+client/     # src/, public/, index.html, package.json, Vite/Vitest/TypeScript, browser env files
+server/     # src/, scripts/, tests/, package.json, TypeScript, private runtime env files
+supabase/   # migrations, configuration and database tooling
+docs/       # product and engineering documentation
+package.json, package-lock.json, eslint.config.js, AGENTS.md, README.md
+```
+
+`npm run dev`/`dev:api` use hosted Supabase with local application processes; `dev:local`/`dev:api:local` use local Supabase. `npm test`, `build`, `lint` and `preview` remain root entry points. Frontend build output is `client/dist/`. See [verification](12-implementation-status.md#clientserver-workspace-restructuring).
+
+Root dev/test/build/preview commands delegate to the client workspace, server commands retain the server workspace, and root lint covers TypeScript with React rules scoped to the client. Build output is `client/dist/`. Keep browser settings in client-local ignored environment files and database credentials in server-local files; update setup scripts, audit paths and current documentation. Preserve ports 5173/3001 and API forwarding. Do not add aliases, compatibility copies, dependencies upgrades, migrations, credential rotation or hosting changes. Dated descriptions below remain historical or illustrative; their `src/` examples are client-relative after this move.
+
+Verify a clean root npm install from the lockfile, all frontend tests, server type checking, client build, root lint, local API suites and client access audit. Check both development targets, assets/deep links/proxying and authenticated browser behavior using local fixtures. Hosted verification is read-only. Record actual results in implementation status and leave both hosted-target application processes running locally.
+
+**2026-11-03.** The [approved API transition](20-persistent-api-transition-proposal.md) governs new application-data paths. Earlier descriptions of direct browser access apply to the unmigrated implementation. Client feature boundaries, Supabase Auth and accepted product audiences continue to apply.
+
 Footer extraction (2026-10-21): `app/layout/Footer.tsx` renders the shared footer in the existing App content position. Its colocated `Footer.module.css` owns the decorative text, border, spacing and mobile stacking rules previously in App.css. The footer continues to use the shared Icon primitive.
 
 Sidebar style ownership (2026-10-21): `app/layout/Sidebar.module.css` now owns all sidebar-specific presentation, including brand/location/motto, account area and desktop/tablet/mobile rules. Sidebar.tsx uses only module classes for these elements. Shared primitives (Avatar, Botanical, NavItem) retain their shared base styles; the module scopes its Botanical positioning override. App.css retains main-content offsets, which belong to the application shell.
@@ -10,7 +52,7 @@ Status: **current canonical client architecture direction**, recorded 2026-10-02
 
 The [frontend patterns](05-frontend-patterns.md) define the decisions and recommended conventions. This document owns the illustrative structure, current implementation inventory, and refactor sequence. Open choices are tracked in the [decision register](08-decisions-and-open-questions.md#client-architecture-review-questions).
 
-## Existing repository
+## Existing repository — historical before the workspace move
 
 Data API implementation (2026-10-24): `src/features/user-accounts/api.ts` owns global profile/preferences reads and direct writes. `src/features/communities/api.ts` owns separate community profile saving and consolidated community-account preference saving. The latter is not wired to the sample UI. Restricted administrative views and content/tenant-detail DML are available in the local schema for future management UI; no speculative screen or query layer was introduced.
 

@@ -1,5 +1,7 @@
 # Incremental page presentation refactor
 
+**Public access delivery scope revised 2026-11-18.** [Document 27](27-community-public-access-simplification-plan.md) limits the current checkpoint to retiring two stored/API visibility settings and verifying retained behavior. Preserve the mock/sample community as-is, including existing gates, routes, Profile, Home and activity simulations. The agreed good-standing section gates, join/status and any-account own-Profile model remain future feature work; earlier proposed gate-preservation exceptions are not authorized in this cleanup. About, History and real admission/chat also remain deferred.
+
 Recorded 2026-10-25. Workflow and all four account-tab slices are approved and completed: Settings 5b3f5a4, AccountHomeTab 31dea35, independent InsightsCarousel f4e86ab, Profile b918fea, and Communities/account-auth simplification 3a68cb9. Community Home was accepted and committed as 6defc2b; Meet & Play was accepted and committed as 5e2fee8; Championship was accepted and committed as bccabe7; Discussion was accepted and committed as 58be746; Community Profile was accepted and committed as f9007cb; Authentication was accepted and committed as a035181. Create Community was accepted and committed as 89696c4. Shared ActivityDialog was accepted and committed as 594470c. App dialogs/preview actions are implemented, verified locally and accepted for commit. The original page/dialog inventory is covered; remaining follow-ups are distinguished below. No deployment occurred. See docs/12 for evidence and verification limits.
 
 ## Accepted working agreement
@@ -121,7 +123,7 @@ Keep editor draft, open/close, validation, submitting and feedback coordination 
 
 Approved parent vocabulary: `isEditing`, `isSaving`, `displayNameDraft`, `bioDraft`, `fieldErrors`, `saveError`, `isSaved`, `openEditor`, `closeEditor`, `changeDisplayName`, `changeBio`, `submitProfile`. Modal callbacks: `onDisplayNameChange`, `onBioChange`, `onSubmit`, `onClose`. Parent handler names remain reviewable. Consider a hook later only if reuse or lifecycle complexity makes a concrete boundary useful, not as a mandatory layer.
 
-Preserve the existing AccountProfileProvider/readOwnProfile/saveOwnProfile persistence path. UserAccountPage delegates saves to account.saveProfile, which already reaches the feature API. No second provider, query, cache or direct Supabase call. Parent UI coordination is distinct from API access and business-data implementation.
+Preserve the existing AccountProfileProvider/readOwnGlobalProfile/saveGlobalProfile persistence path. UserAccountPage delegates saves to account.saveProfile, which already reaches the feature API. No second provider, query, cache or direct Supabase call. Parent UI coordination is distinct from API access and business-data implementation.
 
 ### Real/mock boundary and lifecycle
 

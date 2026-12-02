@@ -1,5 +1,7 @@
 # Frontend prototype guide
 
+**Public access delivery scope revised 2026-11-18.** [Document 27](27-community-public-access-simplification-plan.md) limits the current checkpoint to retiring two stored/API visibility settings and verifying retained behavior. Preserve the mock/sample community as-is, including existing gates, routes, Profile, Home and activity simulations. The agreed good-standing section gates, join/status and any-account own-Profile model remain future feature work; earlier proposed gate-preservation exceptions are not authorized in this cleanup. About, History and real admission/chat also remain deferred.
+
 Status: interactive frontend exploration, not a production implementation.
 
 This guide describes the five mock sections. Real Supabase Auth, community creation, and the owner-only community list have since been added alongside them; see the [root README](../README.md). The [canonical client architecture](05-frontend-patterns.md) and [refactor inventory](07-file-structure.md#current-conflicts-and-refactor-candidates) guide the upcoming structural changes without requiring the current prototype to match the illustrative tree immediately.
