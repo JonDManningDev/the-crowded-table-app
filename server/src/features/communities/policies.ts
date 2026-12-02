@@ -26,7 +26,11 @@ type RequirementFailure = keyof typeof requirementFailureStatusCodes
 
 export type PendingEntryRequest = { id: string; user_id: string; kind: 'join' | 'reactivation' }
 
-export type Staff = StaffPermissions & { role: 'owner' | 'admin'; status: 'active' | 'paused' | 'revoked' }
+export type Staff = {
+  role: 'owner' | 'admin'
+  status: 'active' | 'paused' | 'revoked'
+  permissions: StaffPermissions
+}
 
 /*
  * Fact Loaders
@@ -53,7 +57,7 @@ export async function loadCommunityLifecycleTargetFacts(tx: Tx, tenant: string, 
     jsonObjectFrom(buildLockedCommunityAccountQuery(tx, tenant, user)).as('account'),
     jsonObjectFrom(selectStaffAssignment(tx, tenant, user)).as('assignment'),
   ]).executeTakeFirstOrThrow()
-  return { account: facts.account ?? undefined, assignment: facts.assignment ?? undefined }
+  return { account: facts.account ?? undefined, assignment: composeStaff(facts.assignment) }
 }
 
 /** @factLoader */
@@ -67,17 +71,13 @@ export async function loadCommunityManagementFacts(tx: Tx, actor: string, tenant
 
   if (!row) return { community: undefined, account: undefined, assignment: undefined }
 
-  const assignment: Staff | undefined = row.role === null ? undefined : {
-    role: row.role as Staff['role'], status: row.status as Staff['status'],
-    ...Object.fromEntries(staffFlags.map(key => [key, row[key]!])) as StaffPermissions,
-  }
   return { community: { operational_status: row.operational_status },
-    account: row.accountId === null ? undefined : { standing: row.standing! }, assignment }
+    account: row.accountId === null ? undefined : { standing: row.standing! }, assignment: composeStaff(row) }
 }
 
 /** @factLoader */
-export function loadCommunityStaffFacts({ tx, tenant, actor }: CommunityTransactionContext) {
-  return selectStaffAssignment(tx, tenant, actor).executeTakeFirst()
+export async function loadCommunityStaffFacts({ tx, tenant, actor }: CommunityTransactionContext) {
+  return composeStaff(await selectStaffAssignment(tx, tenant, actor).executeTakeFirst())
 }
 
 /** @factLoader */
@@ -172,6 +172,17 @@ function selectStaffAssignment(tx: Tx, tenant: string, user: string | Expression
     .$narrowType<Pick<Staff, 'role' | 'status'>>()
 }
 
+type StaffAssignmentRow = { role: string | null; status: string | null } & Record<StaffFlag, boolean | null>
+
+function composeStaff(row: StaffAssignmentRow | null | undefined): Staff | undefined {
+  if (!row || row.role === null) return undefined
+  return {
+    role: row.role as Staff['role'],
+    status: row.status as Staff['status'],
+    permissions: Object.fromEntries(staffFlags.map(key => [key, row[key]!])) as StaffPermissions,
+  }
+}
+
 /*
  * Requirements and Decisions
  */
@@ -194,7 +205,7 @@ export function requireActiveCommunity(operationalStatus: string | undefined) {
 
 /** @policyRequirement */
 export function requireActiveStaffPermission(assignment: Staff | undefined, permission: StaffFlag): asserts assignment is Staff {
-  const hasActiveStaffPermission = assignment?.status === 'active' && assignment[permission]
+  const hasActiveStaffPermission = assignment?.status === 'active' && assignment.permissions[permission]
   enforceRequirement(hasActiveStaffPermission, 'forbidden')
 }
 
@@ -248,7 +259,7 @@ export function requireCanEditConfiguration(facts: CommunityManagementFacts, kin
   enforceRequirement(canManageCommunityInCurrentStatus, 'forbidden')
 
   const canEditConfiguration = kind === 'details' ? assignment.role === 'owner'
-    : kind === 'settings' ? assignment.can_manage_settings : assignment.can_modify_content
+    : kind === 'settings' ? assignment.permissions.can_manage_settings : assignment.permissions.can_modify_content
   enforceRequirement(canEditConfiguration, 'forbidden')
 }
 
@@ -304,7 +315,7 @@ export function requireCanManageParticipantPermissions(facts: CommunityManagemen
   const canManageCommunityInCurrentStatus = community.operational_status === 'active' || assignment.role === 'owner'
   enforceRequirement(canManageCommunityInCurrentStatus, 'forbidden')
 
-  const canManageParticipantPermissions = assignment.can_manage_community_permissions
+  const canManageParticipantPermissions = assignment.permissions.can_manage_community_permissions
   enforceRequirement(canManageParticipantPermissions, 'forbidden')
 }
 

@@ -616,11 +616,11 @@ function revokeCommunityStaffAssignment(db: AppDatabase, requestContext: Authent
   }, { initialTenantId: tenant })
 }
 
-function staffPermissionChanges(assignment: Staff, permissions: Partial<StaffPermissions>) {
-  const changed = staffFlags.filter(key => Object.hasOwn(permissions, key) && permissions[key] !== assignment[key])
+function staffPermissionChanges(current: StaffPermissions, permissions: Partial<StaffPermissions>) {
+  const changed = staffFlags.filter(key => Object.hasOwn(permissions, key) && permissions[key] !== current[key])
   return {
     sets: changed.map(key => sql`${sql.id(key)}=${permissions[key]}`),
-    audit: Object.fromEntries(changed.map(key => [key, { before: assignment[key], after: permissions[key] }])),
+    audit: Object.fromEntries(changed.map(key => [key, { before: current[key], after: permissions[key] }])),
   }
 }
 
@@ -632,7 +632,7 @@ function reappointCommunityStaff(db: AppDatabase, requestContext: AuthenticatedC
     const { account, assignment } = await loadCommunityLifecycleTargetFacts(tx, tenant, target)
     requireNotCommunityOwner(account, assignment)
     requireReappointableStaffAssignment(account.standing, assignment)
-    const changes = staffPermissionChanges(assignment, permissions)
+    const changes = staffPermissionChanges(assignment.permissions, permissions)
     await sql`update public.tenant_staff_assignments set ${sql.join([...changes.sets, sql`status='active'`])}
       where tenant_id=${tenant} and user_id=${target}`.execute(tx)
     queueAuditEvent(c, ['community_account', 'staff_account'], target, 'staff_reappointed', { permissions: changes.audit, before_status: 'revoked', after_status: 'active' })
@@ -651,7 +651,7 @@ function updateCommunityStaffPermissions(db: AppDatabase, requestContext: Authen
     requireNotCommunityOwner(account, assignment)
     requireActiveOrPausedStaffAssignment(assignment)
     requireEditableStaffPermissions(staff.role, permissions)
-    const changes = staffPermissionChanges(assignment, permissions)
+    const changes = staffPermissionChanges(assignment.permissions, permissions)
     if (!changes.sets.length) return { outcome: 'already_applied', tenantId: tenant }
     await sql`update public.tenant_staff_assignments set ${sql.join(changes.sets)}
       where tenant_id=${tenant} and user_id=${target}`.execute(tx)

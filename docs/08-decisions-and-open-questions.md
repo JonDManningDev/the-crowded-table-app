@@ -1,5 +1,9 @@
 # Decisions and open questions
 
+## Runtime staff permission composition — accepted 2026-12-02
+
+Compose the community policy `Staff` fact type with top-level role and status and a required `permissions` property of the existing `StaffPermissions` type. Map existing database facts at the three staff fact-loader boundaries in TypeScript, preserve assignment presence and all grant values, and narrow the service's permission-change calculation to the current and requested permission sets. Retain the flat database and HTTP representations, policy conditions, transaction and audit contracts, and existing fact/query ownership. The user confirmed the existing complete independent and local verification gates. See [document 32](32-runtime-staff-permissions-spec.md), [issue #29](https://github.com/JonDManningDev/the-crowded-table-app/issues/29) and the [local verification record](12-implementation-status.md#runtime-staff-permission-composition--locally-verified-2026-12-02). No hosted changes are included.
+
 ## JavaScript undefined-variable lint — accepted 2026-12-02
 
 Apply ESLint `no-undef` to JavaScript (`.js`, `.mjs`, `.cjs`) with Node globals to catch unresolved references in tests, scripts and tooling before runtime. Keep generated, Git-ignored `server/test-results/` and `supabase/.temp/` out of lint traversal, alongside the existing `dist/` exclusion. Use existing root lint and CI; leave TypeScript rules, application behavior and dependencies unchanged. Verify a synthetic undeclared reference fails and existing JavaScript plus the independent verification gate pass. No database or hosted verification is required for this lint-only change.

@@ -1,5 +1,11 @@
 # Account and navigation implementation audit — 2026-10-16
 
+## Runtime staff permission composition — locally verified 2026-12-02
+
+[Document 32](32-runtime-staff-permissions-spec.md), published as [issue #29](https://github.com/JonDManningDev/the-crowded-table-app/issues/29), is implemented locally. The three staff fact loaders compose the same `Staff` shape using `StaffPermissions` and a shared typed mapping. Absent assignments and present all-false grants remain distinct; role and status retain their existing semantics. Permission requirements consume the nested grants, and permission changes receive only the current and requested permission sets. The SQL fact projections, result audiences, HTTP contracts, transaction order and audit details are preserved.
+
+The updated configuration integration assertions failed against the previous flat runtime shape and passed after composition. Server and test TypeScript passed. `npm.cmd run verify` passed lint/layout, all 279 client tests, HTTP/standards suites, TypeScript and build (existing Vite chunk advisory). `npm.cmd run verify:local` passed all nine real Auth/HTTP suites, seven context and 22 retry checks, type/catalog verification, 51 PostgREST checks, focused local policy scenarios, 266 pgTAP assertions and SQL lint. Both gates ran with authorized local access. Scoped diff review confirms equivalent SQL, conditions and audit writes. No migration, hosted verification or deployment was performed.
+
 ## JavaScript undefined-variable lint — 2026-12-02
 
 The [accepted lint change](08-decisions-and-open-questions.md#javascript-undefined-variable-lint--accepted-2026-12-02) enables `no-undef` for `.js`, `.mjs` and `.cjs` with Node globals. All 59 tracked JavaScript files pass. In-memory checks using the actual configuration reject the original unresolved-name pattern in all three extensions and accept declared names and Node globals; CLI stdin verification returns exit 1 for the invalid example. The initial root gate detected generated JavaScript in two Git-ignored local artifact directories; excluding only `server/test-results/` and `supabase/.temp/` resolved this without excluding tracked code.

@@ -1,5 +1,7 @@
 # The Crowded Table — planning documents
 
+**Runtime staff permission composition — locally verified 2026-12-02.** [Document 32](32-runtime-staff-permissions-spec.md) and [issue #29](https://github.com/JonDManningDev/the-crowded-table-app/issues/29) specify nested runtime `Staff.permissions`, existing fact-loader composition boundaries and a focused permission-change calculation. Both complete verification gates passed. See the [local verification record](12-implementation-status.md#runtime-staff-permission-composition--locally-verified-2026-12-02). No hosted changes are included.
+
 **JavaScript undefined-variable lint — locally verified 2026-12-02.** ESLint rejects undefined names in `.js`, `.mjs` and `.cjs` through the existing root gate and CI workflow. All 59 tracked JavaScript files and independent verification pass. See the [decision](08-decisions-and-open-questions.md#javascript-undefined-variable-lint--accepted-2026-12-02) and [verification record](12-implementation-status.md#javascript-undefined-variable-lint--2026-12-02).
 
 **Typed withdrawal fact query — locally verified 2026-12-02.** `loadCommunityWithdrawalFacts` now uses the Kysely query builder while preserving its single-statement lateral account lock and result contract. Both complete verification gates passed. See the [decision](08-decisions-and-open-questions.md#typed-withdrawal-fact-query--accepted-2026-12-02) and [verification record](12-implementation-status.md#typed-withdrawal-fact-query--locally-verified-2026-12-02). No schema or hosted changes are included.
