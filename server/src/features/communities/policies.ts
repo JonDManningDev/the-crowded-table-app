@@ -1,7 +1,7 @@
 import { sql, type Expression } from 'kysely'
 import { jsonObjectFrom } from 'kysely/helpers/postgres'
 import { ApplicationError } from '../../http-errors.ts'
-import { staffFlags, type CommunityTransactionContext, type ConfigurationKind, type StaffFlag, type StaffPermissions, type Tx } from './types.ts'
+import { staffFlags, type CommunityTransactionContext, type ConfigurationKind, type Staff, type StaffFlag, type StaffPermissions, type Tx } from './types.ts'
 
 /*
  * Types
@@ -25,12 +25,6 @@ const requirementFailureStatusCodes = {
 type RequirementFailure = keyof typeof requirementFailureStatusCodes
 
 export type PendingEntryRequest = { id: string; user_id: string; kind: 'join' | 'reactivation' }
-
-export type Staff = {
-  role: 'owner' | 'admin'
-  status: 'active' | 'paused' | 'revoked'
-  permissions: StaffPermissions
-}
 
 /*
  * Fact Loaders

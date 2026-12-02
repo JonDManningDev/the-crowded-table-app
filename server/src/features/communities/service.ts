@@ -9,7 +9,7 @@ import { loadCreateCommunityFacts, requireCanCreateCommunity, loadJoinCommunityF
   requireNewStaffAssignment, requireEligibleStaffGrantTarget, requireResumableStaffAssignment,
   requireActiveOrPausedStaffAssignment, requireReappointableStaffAssignment, requireEditableStaffPermissions,
   loadCommunityManagementFacts, requireCanEditConfiguration, requireCanManageParticipantPermissions,
-  selectHistoryViewerFacts, type Account, type Staff, type PendingEntryRequest } from './policies.ts'
+  selectHistoryViewerFacts, type Account, type PendingEntryRequest } from './policies.ts'
 import { sql } from 'kysely'
 import { jsonArrayFrom } from 'kysely/helpers/postgres'
 import { queueAuditEvent, type AuditEvent } from '../../shared/audit-event-recorder.ts'
@@ -35,6 +35,7 @@ import {
   type PublicDirectoryRow,
   staffFlags,
   type CommunityDisciplineInput,
+  type Staff,
   type StaffPermissions,
   type CommandResult,
   type CreateCommunityInput,
@@ -123,8 +124,8 @@ export function createCommunityService({ db, cursors }: CommunityDependencies) {
     reappointCommunityStaff(requestContext: AuthenticatedContext, tenant: string, target: string, permissions: StaffPermissions) {
       return reappointCommunityStaff(db, requestContext, tenant, target, permissions)
     },
-    updateCommunityStaffPermissions(requestContext: AuthenticatedContext, tenant: string, target: string, permissions: Partial<StaffPermissions>) {
-      return updateCommunityStaffPermissions(db, requestContext, tenant, target, permissions)
+    changeCommunityStaffPermissions(requestContext: AuthenticatedContext, tenant: string, target: string, permissions: Partial<StaffPermissions>) {
+      return changeCommunityStaffPermissions(db, requestContext, tenant, target, permissions)
     },
     archiveCommunity(requestContext: AuthenticatedContext, tenant: string) {
       return archiveCommunity(db, requestContext, tenant)
@@ -616,11 +617,21 @@ function revokeCommunityStaffAssignment(db: AppDatabase, requestContext: Authent
   }, { initialTenantId: tenant })
 }
 
-function staffPermissionChanges(current: StaffPermissions, permissions: Partial<StaffPermissions>) {
-  const changed = staffFlags.filter(key => Object.hasOwn(permissions, key) && permissions[key] !== current[key])
+async function updateCommunityStaffAssignment(
+  { tx, tenant }: CommunityTransactionContext, target: string,
+  currentPermissions: StaffPermissions, changingPermissions: Partial<StaffPermissions>, status?: Staff['status'],
+) {
+  const changed = staffFlags.filter(key => Object.hasOwn(changingPermissions, key) && changingPermissions[key] !== currentPermissions[key])
+  const updated = changed.length > 0 || status !== undefined
+  if (updated) {
+    const values: Partial<StaffPermissions> & { status?: Staff['status'] } = Object.fromEntries(changed.map(key => [key, changingPermissions[key]]))
+    if (status !== undefined) values.status = status
+    await tx.withSchema('public').updateTable('tenant_staff_assignments').set(values)
+      .where('tenant_id', '=', tenant).where('user_id', '=', target).execute()
+  }
   return {
-    sets: changed.map(key => sql`${sql.id(key)}=${permissions[key]}`),
-    audit: Object.fromEntries(changed.map(key => [key, { before: current[key], after: permissions[key] }])),
+    updated,
+    audit: Object.fromEntries(changed.map(key => [key, { before: currentPermissions[key], after: changingPermissions[key] }])),
   }
 }
 
@@ -632,16 +643,14 @@ function reappointCommunityStaff(db: AppDatabase, requestContext: AuthenticatedC
     const { account, assignment } = await loadCommunityLifecycleTargetFacts(tx, tenant, target)
     requireNotCommunityOwner(account, assignment)
     requireReappointableStaffAssignment(account.standing, assignment)
-    const changes = staffPermissionChanges(assignment.permissions, permissions)
-    await sql`update public.tenant_staff_assignments set ${sql.join([...changes.sets, sql`status='active'`])}
-      where tenant_id=${tenant} and user_id=${target}`.execute(tx)
+    const changes = await updateCommunityStaffAssignment(c, target, assignment.permissions, permissions, 'active')
     queueAuditEvent(c, ['community_account', 'staff_account'], target, 'staff_reappointed', { permissions: changes.audit, before_status: 'revoked', after_status: 'active' })
     await setStandingAndRestriction(c, target, account.standing, account.restricted)
     return { outcome: 'saved', tenantId: tenant }
   }, { initialTenantId: tenant })
 }
 
-function updateCommunityStaffPermissions(db: AppDatabase, requestContext: AuthenticatedContext, tenant: string, target: string, permissions: Partial<StaffPermissions>) {
+function changeCommunityStaffPermissions(db: AppDatabase, requestContext: AuthenticatedContext, tenant: string, target: string, permissions: Partial<StaffPermissions>) {
   return withEligibleActorTransaction(db, requestContext, async (tx, auditEvents) => {
     const c = { tx, tenant, actor: requestContext.actorId, auditEvents }
     requireActiveCommunity(await lockCommunityLifecycleRoot(tx, tenant))
@@ -651,10 +660,8 @@ function updateCommunityStaffPermissions(db: AppDatabase, requestContext: Authen
     requireNotCommunityOwner(account, assignment)
     requireActiveOrPausedStaffAssignment(assignment)
     requireEditableStaffPermissions(staff.role, permissions)
-    const changes = staffPermissionChanges(assignment.permissions, permissions)
-    if (!changes.sets.length) return { outcome: 'already_applied', tenantId: tenant }
-    await sql`update public.tenant_staff_assignments set ${sql.join(changes.sets)}
-      where tenant_id=${tenant} and user_id=${target}`.execute(tx)
+    const changes = await updateCommunityStaffAssignment(c, target, assignment.permissions, permissions)
+    if (!changes.updated) return { outcome: 'already_applied', tenantId: tenant }
     queueAuditEvent(c, ['staff_account'], target, 'staff_permissions_changed', { permissions: changes.audit })
     await setStandingAndRestriction(c, target, account.standing, account.restricted)
     return { outcome: 'saved', tenantId: tenant }

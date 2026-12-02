@@ -26,6 +26,11 @@ export const staffFlags = [
 ] as const
 export type StaffFlag = typeof staffFlags[number]
 export type StaffPermissions = Record<StaffFlag, boolean>
+export type Staff = {
+  role: 'owner' | 'admin'
+  status: 'active' | 'paused' | 'revoked'
+  permissions: StaffPermissions
+}
 export type CuratedProfile = { displayName: string; bio: string | null }
 export type CreateCommunityInput = {
   name: string; slug: string; country: string; timezone: string; region: string; city: string; profile: CuratedProfile
@@ -159,7 +164,7 @@ export type ProtectedCommunityOperations = Pick<CommunityService,
   | "resumeCommunityStaffAssignment"
   | "revokeCommunityStaffAssignment"
   | "reappointCommunityStaff"
-  | "updateCommunityStaffPermissions"
+  | "changeCommunityStaffPermissions"
   | "archiveCommunity"
   | "restoreCommunity"
   | "readOwnCommunityEntryRequest"

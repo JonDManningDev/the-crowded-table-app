@@ -53,7 +53,7 @@ export function buildApi({ db, verify, cursors, cleanup }: BuildApiOptions) {
         resumeCommunityStaffAssignment: communityService.resumeCommunityStaffAssignment,
         revokeCommunityStaffAssignment: communityService.revokeCommunityStaffAssignment,
         reappointCommunityStaff: communityService.reappointCommunityStaff,
-        updateCommunityStaffPermissions: communityService.updateCommunityStaffPermissions,
+        changeCommunityStaffPermissions: communityService.changeCommunityStaffPermissions,
         archiveCommunity: communityService.archiveCommunity,
         restoreCommunity: communityService.restoreCommunity,
         readOwnCommunityEntryRequest: communityService.readOwnCommunityEntryRequest,

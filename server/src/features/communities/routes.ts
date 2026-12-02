@@ -61,7 +61,7 @@ export const communityRoutes: FastifyPluginAsyncTypebox<{ service: ProtectedComm
       case 'reappoint':
         return service.reappointCommunityStaff(context, tenantId, command.target, command.permissions)
       case 'permissions':
-        return service.updateCommunityStaffPermissions(context, tenantId, command.target, command.permissions)
+        return service.changeCommunityStaffPermissions(context, tenantId, command.target, command.permissions)
       case 'archive':
         return command.archived ? service.archiveCommunity(context, tenantId) : service.restoreCommunity(context, tenantId)
     }

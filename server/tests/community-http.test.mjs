@@ -59,7 +59,7 @@ const commandCases = [
   ['resumeCommunityStaffAssignment', { kind: 'resume', target: targetId }, { target: undefined }, [targetId]],
   ['revokeCommunityStaffAssignment', { kind: 'revoke', target: targetId, reason: 'Reason' }, { reason: null }, [targetId, 'Reason']],
   ['reappointCommunityStaff', { kind: 'reappoint', target: targetId, permissions: fullPermissions }, { permissions: { can_grant_staff: true } }, [targetId, fullPermissions]],
-  ['updateCommunityStaffPermissions', { kind: 'permissions', target: targetId, permissions: partialPermissions }, { permissions: {} }, [targetId, partialPermissions]],
+  ['changeCommunityStaffPermissions', { kind: 'permissions', target: targetId, permissions: partialPermissions }, { permissions: {} }, [targetId, partialPermissions]],
   ['archiveCommunity', { kind: 'archive', archived: true }, { archived: 'true' }, []],
   ['restoreCommunity', { kind: 'archive', archived: false }, { archived: 'false' }, []],
 ]
