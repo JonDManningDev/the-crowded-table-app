@@ -2,6 +2,8 @@
 
 Run the focused relevant checks first, then the broader gates required by the implementation specification. Keep failures caused by the execution environment distinct from application failures.
 
+When a test file is modified, run its owning test suite successfully before starting the complete verification gates.
+
 From the repository root, run `npm.cmd run verify` for the database-independent CI gate and `npm.cmd run verify:local` for the complete local runtime/database gate. The latter requires the existing local stack; it does not start, reset, migrate or configure it. See [Verification](../../README.md#verification) for gate coverage and focused commands.
 
 ## Command and sandbox failures
