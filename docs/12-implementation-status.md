@@ -1,5 +1,11 @@
 # Account and navigation implementation audit — 2026-10-16
 
+## Typed community service queries — checkpoint 1 locally verified 2026-12-02
+
+The 15 straightforward conversions in [document 33](33-community-typed-service-queries-spec.md) replace raw inserts, updates, deletes, root locks, configuration writes and the participant-permission operation with typed Kysely statements. The tenant context expression uses the existing database function through the builder. Scoped review against `ae0439e` confirms unchanged selected columns, bindings, tenant/target predicates, lock order, no-op and audit paths, submission counts and workflow sequencing. Exactly 17 service functions still contain handwritten SQL, including the 13 planned second-checkpoint functions and four exclusions.
+
+Server/test TypeScript, all 85 HTTP tests and the focused local retry, community, configuration, records and policy suites passed. Initial retry and policy runs identified old unquoted table-name selectors; only those selectors were updated and the focused suites passed before rerunning the complete gates. The final `npm.cmd run verify` and `npm.cmd run verify:local` both passed, including 279 client tests, all HTTP/standards checks, build and lint, all nine local Auth/HTTP suites, seven context and 22 retry checks, type/catalog verification, 51 PostgREST checks, focused local policy scenarios, 266 pgTAP assertions and SQL lint. The reviewed HTTP contract fixture is intact. No migrations or hosted changes are included.
+
 ## Runtime staff permission composition — locally verified 2026-12-02
 
 [Document 32](32-runtime-staff-permissions-spec.md), published as [issue #29](https://github.com/JonDManningDev/the-crowded-table-app/issues/29), is implemented locally. The three staff fact loaders compose the same `Staff` shape using `StaffPermissions` and a shared typed mapping. Absent assignments and present all-false grants remain distinct; role and status retain their existing semantics. Permission requirements consume the nested grants, and permission changes receive only the current and requested permission sets. The SQL fact projections, result audiences, HTTP contracts, transaction order and audit details are preserved.

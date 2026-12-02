@@ -179,7 +179,7 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
     const added = (await history(owner)).rows.filter(row => !before.some(old => old.id === row.id))
     assert.equal(added.length, 1); assert.equal(added[0].action, 'tenant_settings.update')
     assert.deepEqual(added[0].categories, ['community_configuration']); assert.equal(added[0].created_by, owner.id)
-    await faulted(member, { pause_community_events: false }, { match: /update public\.tenant_settings/, code: '40P01', afterRollback: () => command(owner, revoke) }, 403)
+    await faulted(member, { pause_community_events: false }, { match: /update "public"\."tenant_settings"/, code: '40P01', afterRollback: () => command(owner, revoke) }, 403)
     assert.equal((await http(owner, path + '/settings')).pause_community_events, true)
     await assert.rejects(transaction(owner, async (tx, auditEvents) => {
       await configurationSettings(tx, owner.id, tenant, { pause_community_events: false }, auditEvents)

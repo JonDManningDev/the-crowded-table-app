@@ -298,7 +298,7 @@ test('real local operations retry with fresh authorization and one committed out
 
     await t.test('permission revocation after rollback denies the fresh attempt and leaves no failed event', async () => {
       const result = await faulted(manager, path + '/settings', { pause_community_events: false },
-        { match: /update public\.tenant_settings/, codes: ['40001'], afterRollback: () =>
+        { match: /update "public"\."tenant_settings"/, codes: ['40001'], afterRollback: () =>
           command(owner, { kind: 'permissions', target: manager.id, permissions: { can_manage_settings: false } }) }, 403, 'PATCH')
       assert.equal(result.attempts, 2)
       assert.equal(result.value.code, 'forbidden')
@@ -325,7 +325,7 @@ test('real local operations retry with fresh authorization and one committed out
       const before = await settings()
       try {
         const result = await faulted(owner, path + '/settings', { pause_community_events: !before.pause_community_events },
-          { match: /update public\.tenant_settings/, codes: ['40P01'], afterRollback: async () => {
+          { match: /update "public"\."tenant_settings"/, codes: ['40P01'], afterRollback: async () => {
             assert.ifError((await authAdmin.updateUserById(owner.id, { ban_duration: '24h' })).error)
           } }, 403, 'PATCH')
         assert.equal(result.attempts, 2)
@@ -333,7 +333,7 @@ test('real local operations retry with fresh authorization and one committed out
         const contexts = result.queries.filter(query => query.text.includes('begin_actor_context'))
         assert.equal(contexts.length, 2)
         assert.ok(contexts.every(query => query.parameters[2] === tenant))
-        assert.equal(result.queries.filter(query => query.text.includes('update public.tenant_settings')).length, 1)
+        assert.equal(result.queries.filter(query => query.text.includes('update "public"."tenant_settings"')).length, 1)
         assert.deepEqual(await events(result.operation), [])
       } finally { assert.ifError((await authAdmin.updateUserById(owner.id, { ban_duration: 'none' })).error) }
       assert.deepEqual(await settings(), before)
@@ -387,7 +387,7 @@ test('real local operations retry with fresh authorization and one committed out
     await t.test('three failures exhaust unchanged HTTP errors and roll back all configuration events', async () => {
       for (const code of ['40001', '40P01']) {
         const result = await faulted(owner, path + '/settings', { pause_community_events: false },
-          { match: /update public\.tenant_settings/, codes: [code, code, code] }, 503, 'PATCH')
+          { match: /update "public"\."tenant_settings"/, codes: [code, code, code] }, 503, 'PATCH')
         assert.equal(result.attempts, 3)
         assert.equal(result.value.code, 'unavailable')
         assert.equal(result.value.requestId, result.operation)
@@ -398,7 +398,7 @@ test('real local operations retry with fresh authorization and one committed out
 
     await t.test('an arbitrary PostgreSQL error rolls back without retry', async () => {
       const result = await faulted(owner, path + '/settings', { pause_community_events: false },
-        { match: /update public\.tenant_settings/, codes: ['23505'] }, 503, 'PATCH')
+        { match: /update "public"\."tenant_settings"/, codes: ['23505'] }, 503, 'PATCH')
       assert.equal(result.attempts, 1)
       assert.deepEqual(await events(result.operation), [])
       assert.equal((await settings()).pause_community_events, true)

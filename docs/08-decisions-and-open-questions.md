@@ -1,5 +1,9 @@
 # Decisions and open questions
 
+## Typed community service queries — accepted 2026-12-02
+
+Convert the 28 selected community service functions in [document 33](33-community-typed-service-queries-spec.md) to typed Kysely queries with no handwritten SQL in either checkpoint. Preserve all existing behavior and the inline service audience/statement boundaries. Verify and commit the 15 straightforward conversions and 13 complex conversions independently. The four excluded functions retain their current SQL.
+
 ## Runtime staff permission composition — accepted 2026-12-02
 
 Compose the community policy `Staff` fact type with top-level role and status and a required `permissions` property of the existing `StaffPermissions` type. Map existing database facts at the three staff fact-loader boundaries in TypeScript, preserve assignment presence and all grant values, and narrow the service's permission-change calculation to the current and requested permission sets. Retain the flat database and HTTP representations, policy conditions, transaction and audit contracts, and existing fact/query ownership. The user confirmed the existing complete independent and local verification gates. See [document 32](32-runtime-staff-permissions-spec.md), [issue #29](https://github.com/JonDManningDev/the-crowded-table-app/issues/29) and the [local verification record](12-implementation-status.md#runtime-staff-permission-composition--locally-verified-2026-12-02). No hosted changes are included.

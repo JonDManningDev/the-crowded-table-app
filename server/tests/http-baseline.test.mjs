@@ -184,9 +184,9 @@ test('malformed JSON and byte limits preserve authentication precedence and comm
   assert.deepEqual(Object.keys(created.json()).sort(), ['outcome', 'tenantId'])
   assert.equal(created.json().outcome, 'created')
   assert.match(created.json().tenantId, uuid)
-  const tenantInsert = h.queries.find(query => query.sql.includes('insert into public.tenants'))
+  const tenantInsert = h.queries.find(query => query.sql.includes('insert into "public"."tenants"'))
   assert.deepEqual(tenantInsert.parameters.slice(1), ['Test community', createInput.slug, 'HN', 'America/Tegucigalpa', null, 'Test city'])
-  const profileInsert = h.queries.find(query => query.sql.includes('insert into public.community_account_profiles'))
+  const profileInsert = h.queries.find(query => query.sql.includes('insert into "public"."community_account_profiles"'))
   assert.deepEqual(profileInsert.parameters.slice(2), ['Test owner', null])
   h.eligible([{ operational_status: 'active' }], [{ role: 'owner', status: 'active' }])
   const noOp = await h.app.inject({ method: 'POST', url: `${community}/commands`, headers,

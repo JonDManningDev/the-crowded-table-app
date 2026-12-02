@@ -259,21 +259,22 @@ function getPublicCommunityDirectory(db: AppDatabase, slug: string, query: Direc
 async function setStandingAndRestriction({ tx, tenant }: CommunityTransactionContext, user: string, newStanding: Account['standing'], restricted = false) {
   if (newStanding === 'inactive') {
     // For privacy reasons, show_global_profile must be set to false when a user leaves a community
-    await sql`update public.community_account_preferences set show_global_profile=false
-      where tenant_id=${tenant} and user_id=${user} and show_global_profile`.execute(tx)
+    await tx.withSchema('public').updateTable('community_account_preferences').set({ show_global_profile: false })
+      .where('tenant_id', '=', tenant).where('user_id', '=', user).where('show_global_profile', '=', true).execute()
   }
   // Staff changes also write this row to invalidate earlier discipline previews.
-  return sql`update public.community_accounts set standing=${newStanding},has_disciplinary_restriction=${restricted}
-    where tenant_id=${tenant} and user_id=${user}`.execute(tx)
+  return tx.withSchema('public').updateTable('community_accounts').set({ standing: newStanding, has_disciplinary_restriction: restricted })
+    .where('tenant_id', '=', tenant).where('user_id', '=', user).executeTakeFirst()
 }
 
 async function createCommunityAccount(transactionContext: CommunityTransactionContext, standing: 'approved' | 'pending', profile: CuratedProfile) {
   const { tx, tenant, actor } = transactionContext
-  await sql`insert into public.community_accounts(tenant_id,user_id,standing) values(${tenant},${actor},${standing})`.execute(tx)
-  await sql`insert into public.community_account_profiles(tenant_id,user_id,display_name,bio)
-    values(${tenant},${actor},${profile.displayName.trim()},${profile.bio?.trim() || null})`.execute(tx)
-  await sql`insert into public.community_account_preferences(tenant_id,user_id) values(${tenant},${actor})`.execute(tx)
-  await sql`insert into public.community_account_permissions(tenant_id,user_id) values(${tenant},${actor})`.execute(tx)
+  await tx.withSchema('public').insertInto('community_accounts').values({ tenant_id: tenant, user_id: actor, standing }).execute()
+  await tx.withSchema('public').insertInto('community_account_profiles').values({
+    tenant_id: tenant, user_id: actor, display_name: profile.displayName.trim(), bio: profile.bio?.trim() || null,
+  }).execute()
+  await tx.withSchema('public').insertInto('community_account_preferences').values({ tenant_id: tenant, user_id: actor }).execute()
+  await tx.withSchema('public').insertInto('community_account_permissions').values({ tenant_id: tenant, user_id: actor }).execute()
 }
 
 function createCommunity(db: AppDatabase, requestContext: AuthenticatedContext, input: CreateCommunityInput): Promise<CommandResult> {
@@ -281,19 +282,23 @@ function createCommunity(db: AppDatabase, requestContext: AuthenticatedContext, 
     const actor = requestContext.actorId
     requireCanCreateCommunity(await loadCreateCommunityFacts(tx, actor))
     const tenant = randomUUID(), c = { tx, actor, tenant, auditEvents }
-    await sql`select set_config('ct.tenant_id', ${tenant}, true)`.execute(tx)
+    await tx.selectNoFrom(eb => eb.fn<string>('set_config', [eb.val('ct.tenant_id'), eb.val(tenant), eb.val(true)]).as('tenant_scope')).execute()
 
     // New community inserts
-    await sql`insert into public.tenants(id,name,slug,country_code,timezone,state_province,city)
-      values(${tenant},${input.name.trim()},${input.slug},${input.country},${input.timezone},${input.region.trim() || null},${input.city.trim() || null})`.execute(tx)
-    await sql`insert into public.tenant_settings(tenant_id) values(${tenant})`.execute(tx)
+    await tx.withSchema('public').insertInto('tenants').values({
+      id: tenant, name: input.name.trim(), slug: input.slug, country_code: input.country, timezone: input.timezone,
+      state_province: input.region.trim() || null, city: input.city.trim() || null,
+    }).execute()
+    await tx.withSchema('public').insertInto('tenant_settings').values({ tenant_id: tenant }).execute()
     queueAuditEvent(c, ['community_lifecycle'], null, 'tenants.insert')
     queueAuditEvent(c, ['community_configuration'], null, 'tenant_settings.insert')
 
     // New community account and owner staff inserts
     await createCommunityAccount(c, 'approved', input.profile)
-    await sql`insert into public.tenant_staff_assignments(tenant_id,user_id,role,${sql.join(staffFlags.map(key => sql.id(key)))})
-      values(${tenant},${actor},'owner',${sql.join(staffFlags.map(() => sql`true`))})`.execute(tx)
+    const ownerPermissions = Object.fromEntries(staffFlags.map(key => [key, true])) as StaffPermissions
+    await tx.withSchema('public').insertInto('tenant_staff_assignments').values({
+      tenant_id: tenant, user_id: actor, role: 'owner', ...ownerPermissions,
+    }).execute()
     queueAuditEvent(c, ['community_account'], actor, 'community_approved', { after_standing: 'approved' })
     queueAuditEvent(c, ['community_account', 'staff_account'], actor, 'staff_created', { after_status: 'active' })
     return { outcome: 'created', tenantId: tenant }
@@ -303,24 +308,26 @@ function createCommunity(db: AppDatabase, requestContext: AuthenticatedContext, 
 async function createCommunityEntryRequest(transactionContext: CommunityTransactionContext, kind: PendingEntryRequest['kind']) {
   const { tx, tenant, actor } = transactionContext
   const id = randomUUID()
-  await sql`insert into app_private.community_account_requests(id,tenant_id,user_id,requested_by,kind)
-    values(${id},${tenant},${actor},${actor},${kind})`.execute(tx)
+  await tx.insertInto('app_private.community_account_requests').values({
+    id, tenant_id: tenant, user_id: actor, requested_by: actor, kind,
+  }).execute()
   return id
 }
 
 async function clearCommunityEntryRequests({ tx, tenant }: CommunityTransactionContext, user: string) {
-  return (await sql<PendingEntryRequest>`delete from app_private.community_account_requests where tenant_id=${tenant}
-    and user_id=${user} returning id,kind,user_id`.execute(tx)).rows[0]
+  return tx.deleteFrom('app_private.community_account_requests').where('tenant_id', '=', tenant).where('user_id', '=', user)
+    .returning(['id', 'kind', 'user_id']).$narrowType<Pick<PendingEntryRequest, 'kind'>>().executeTakeFirst()
 }
 
 async function setStaffStatus({ tx, tenant }: CommunityTransactionContext, user: string, status: Staff['status']) {
-  await sql`update public.tenant_staff_assignments set status=${status} where tenant_id=${tenant} and user_id=${user}`.execute(tx)
+  await tx.withSchema('public').updateTable('tenant_staff_assignments').set({ status })
+    .where('tenant_id', '=', tenant).where('user_id', '=', user).execute()
 }
 
 async function lockCommunityLifecycleRoot(tx: Tx, tenant: string) {
-  const { rows } = await sql<{ operational_status: string }>`select operational_status from public.tenants
-    where id=${tenant} for no key update`.execute(tx)
-  return rows[0]?.operational_status
+  const row = await tx.withSchema('public').selectFrom('tenants').select('operational_status')
+    .where('id', '=', tenant).forNoKeyUpdate().executeTakeFirst()
+  return row?.operational_status
 }
 
 function joinCommunity(db: AppDatabase, requestContext: AuthenticatedContext, tenant: string, profile: CuratedProfile) {
@@ -434,8 +441,9 @@ function reactivateOwnCommunityAccount(db: AppDatabase, requestContext: Authenti
 }
 
 async function deleteCommunityEntryRequest({ tx, tenant }: CommunityTransactionContext, user: string, requestId: string) {
-  const deletedRequest = (await sql<PendingEntryRequest>`delete from app_private.community_account_requests
-    where tenant_id=${tenant} and user_id=${user} and id=${requestId} returning id,kind,user_id`.execute(tx)).rows[0]
+  const deletedRequest = await tx.deleteFrom('app_private.community_account_requests')
+    .where('tenant_id', '=', tenant).where('user_id', '=', user).where('id', '=', requestId)
+    .returning(['id', 'kind', 'user_id']).$narrowType<Pick<PendingEntryRequest, 'kind'>>().executeTakeFirst()
   if (!deletedRequest) throw new ApplicationError(409, 'state_conflict')
   return deletedRequest
 }
@@ -454,7 +462,7 @@ function withdrawCommunityEntryRequest(db: AppDatabase, requestContext: Authenti
     const wasReactivation = deletedRequest.kind === 'reactivation'
     const changedRows = await setStandingAndRestriction(transactionContext, actor, 'inactive', wasReactivation)
 
-    if (changedRows.numAffectedRows !== 1n) throw new ApplicationError(404, 'missing')
+    if (changedRows.numUpdatedRows !== 1n) throw new ApplicationError(404, 'missing')
 
     const action = wasReactivation ? 'community_reactivation_withdrawn' : 'community_join_withdrawn'
     queueAuditEvent(transactionContext, ['community_account'], actor, action, { request_id: deletedRequest.id })
@@ -580,7 +588,7 @@ function grantCommunityStaffAssignment(db: AppDatabase, requestContext: Authenti
     requireNotCommunityOwner(account, assignment)
     requireNewStaffAssignment(account.standing, assignment)
     requireEligibleStaffGrantTarget(await lockStaffGrantAuthEligibility(tx, target))
-    await sql`insert into public.tenant_staff_assignments(tenant_id,user_id,role) values(${tenant},${target},'admin')`.execute(tx)
+    await tx.withSchema('public').insertInto('tenant_staff_assignments').values({ tenant_id: tenant, user_id: target, role: 'admin' }).execute()
     queueAuditEvent(c, ['community_account', 'staff_account'], target, 'staff_created', { after_status: 'active' })
     await setStandingAndRestriction(c, target, account.standing, account.restricted)
     return { outcome: 'saved', tenantId: tenant }
@@ -674,7 +682,7 @@ async function setCommunityArchiveStatus(c: CommunityTransactionContext, status:
   requireCommunityLifecycleRoot(operationalStatus)
   requireCommunityOwner(await loadCommunityStaffFacts(c))
   if (operationalStatus === status) return false
-  await sql`update public.tenants set operational_status=${status} where id=${tenant}`.execute(tx)
+  await tx.withSchema('public').updateTable('tenants').set({ operational_status: status }).where('id', '=', tenant).execute()
   return true
 }
 
@@ -827,12 +835,12 @@ export async function ownCommunityPreferences(tx: Tx, actor: string, tenant: str
 }
 
 // Configuration and copy
-const detailFields = sql`id,slug,name,country_code,state_province,city,timezone,operational_status,created_at,updated_at,created_by,updated_by`
-const settingsFields = sql`tenant_id,${sql.join(settingFields.map(key => sql.id(key)))},created_at,updated_at,created_by,updated_by`
-const copyFields = sql`tenant_id,content_key,text_value,created_at,updated_at,created_by,updated_by`
+const detailFields = ['id', 'slug', 'name', 'country_code', 'state_province', 'city', 'timezone', 'operational_status', 'created_at', 'updated_at', 'created_by', 'updated_by'] as const
+const settingsFields = ['tenant_id', ...settingFields, 'created_at', 'updated_at', 'created_by', 'updated_by'] as const
+const copyFields = ['tenant_id', 'content_key', 'text_value', 'created_at', 'updated_at', 'created_by', 'updated_by'] as const
 
 export async function readConfigurationDetails(tx: Tx, actor: string, tenant: string): Promise<CommunityDetails> {
-  const result = await sql<CommunityDetails>`select ${detailFields} from public.tenants t where t.id=${tenant}
+  const result = await sql<CommunityDetails>`select ${sql.join(detailFields.map(key => sql.id(key)))} from public.tenants t where t.id=${tenant}
     and exists(select from public.community_accounts viewer where viewer.tenant_id=t.id and viewer.user_id=${actor}
       and ((t.operational_status='active' and viewer.standing in ('approved','suspended'))
         or (t.operational_status='archived' and viewer.standing='approved' and exists(
@@ -847,14 +855,17 @@ export async function configurationDetails(tx: Tx, actor: string, tenant: string
   if (['name', 'country_code', 'timezone'].some(key => key in input && !String(input[key as keyof CommunityDetailsInput]).trim())) {
     throw new ApplicationError(400, 'invalid_details')
   }
-  const entries = Object.entries(input).map(([key, value]) => [key, typeof value === 'string' ? value.trim() || null : value] as const)
-  const changed = await sql`update public.tenants set ${sql.join(entries.map(([key, value]) => sql`${sql.id(key)}=${value}`))}
-    where id=${tenant} and (${sql.join(entries.map(([key, value]) => sql`${sql.id(key)} is distinct from ${value}`), sql` or `)})`.execute(tx)
-  if (changed.numAffectedRows) queueAuditEvent({ auditEvents, tenant }, ['community_configuration'], null, 'tenants.update')
-  return (await sql<CommunityDetails>`select ${detailFields} from public.tenants where id=${tenant}`.execute(tx)).rows[0]
+  const entries = (Object.entries(input) as [keyof CommunityDetailsInput, CommunityDetailsInput[keyof CommunityDetailsInput]][])
+    .map(([key, value]) => [key, typeof value === 'string' ? value.trim() || null : value] as const)
+  const values: Partial<CommunityDetailsInput> = Object.fromEntries(entries)
+  const changed = await tx.withSchema('public').updateTable('tenants').set(values).where('id', '=', tenant)
+    .where(eb => eb.or(entries.map(([key, value]) => eb(key, 'is distinct from', value)))).executeTakeFirst()
+  if (changed.numUpdatedRows) queueAuditEvent({ auditEvents, tenant }, ['community_configuration'], null, 'tenants.update')
+  return tx.withSchema('public').selectFrom('tenants').select(detailFields).where('id', '=', tenant)
+    .$narrowType<Pick<CommunityDetails, 'operational_status'>>().executeTakeFirst()
 }
 async function readConfigurationSettings(tx: Tx, actor: string, tenant: string): Promise<CommunitySettingsRecord> {
-  const result = await sql<CommunitySettingsRecord>`select ${settingsFields} from public.tenant_settings settings
+  const result = await sql<CommunitySettingsRecord>`select ${sql.join(settingsFields.map(key => sql.id(key)))} from public.tenant_settings settings
     where settings.tenant_id=${tenant} and exists(select from public.tenants t
       join public.community_accounts viewer on viewer.tenant_id=t.id
       where t.id=settings.tenant_id and viewer.user_id=${actor}
@@ -868,16 +879,16 @@ async function readConfigurationSettings(tx: Tx, actor: string, tenant: string):
 }
 export async function configurationSettings(tx: Tx, actor: string, tenant: string, input: Partial<CommunitySettings>, auditEvents: AuditEvent[]) {
   await authorizeConfigurationWrite(tx, actor, tenant, 'settings')
-  const entries = Object.entries(input)
-  const changed = await sql`update public.tenant_settings set ${sql.join(entries.map(([key, value]) => sql`${sql.id(key)}=${value}`))}
-    where tenant_id=${tenant} and (${sql.join(entries.map(([key, value]) => sql`${sql.id(key)} is distinct from ${value}`), sql` or `)})`.execute(tx)
-  if (changed.numAffectedRows) queueAuditEvent({ auditEvents, tenant }, ['community_configuration'], null, 'tenant_settings.update')
-  return (await sql<CommunitySettingsRecord>`select ${settingsFields} from public.tenant_settings where tenant_id=${tenant}`.execute(tx)).rows[0]
+  const entries = Object.entries(input) as [keyof CommunitySettings, boolean][]
+  const changed = await tx.withSchema('public').updateTable('tenant_settings').set(input).where('tenant_id', '=', tenant)
+    .where(eb => eb.or(entries.map(([key, value]) => eb(key, 'is distinct from', value)))).executeTakeFirst()
+  if (changed.numUpdatedRows) queueAuditEvent({ auditEvents, tenant }, ['community_configuration'], null, 'tenant_settings.update')
+  return tx.withSchema('public').selectFrom('tenant_settings').select(settingsFields).where('tenant_id', '=', tenant).executeTakeFirst()
 }
 async function readConfigurationCopy(tx: Tx, actor: string, tenant: string): Promise<{ rows: CommunityCopy[] }> {
   // The left join represents an authorized community with no overrides by a null row.
   const { rows } = await sql<CommunityCopy | Record<keyof CommunityCopy, null>>`select o.* from public.tenants t
-    left join lateral (select ${copyFields} from public.tenant_website_content_overrides where tenant_id=t.id) o on true
+    left join lateral (select ${sql.join(copyFields.map(key => sql.id(key)))} from public.tenant_website_content_overrides where tenant_id=t.id) o on true
     where t.id=${tenant} and exists(select from public.community_accounts viewer
       where viewer.tenant_id=t.id and viewer.user_id=${actor}
         and ((t.operational_status='active' and viewer.standing in ('approved','suspended'))
@@ -890,24 +901,29 @@ async function readConfigurationCopy(tx: Tx, actor: string, tenant: string): Pro
 export async function configurationCopy(tx: Tx, actor: string, tenant: string, change: CopyChange, auditEvents: AuditEvent[]) {
   await authorizeConfigurationWrite(tx, actor, tenant, 'copy')
   if (change.text === undefined) {
-    const deleted = await sql`delete from public.tenant_website_content_overrides where tenant_id=${tenant} and content_key=${change.key} returning content_key`.execute(tx)
-    if (!deleted.rows.length) throw new ApplicationError(404, 'missing')
+    const deleted = await tx.withSchema('public').deleteFrom('tenant_website_content_overrides')
+      .where('tenant_id', '=', tenant).where('content_key', '=', change.key).returning('content_key').executeTakeFirst()
+    if (!deleted) throw new ApplicationError(404, 'missing')
     queueAuditEvent({ auditEvents, tenant }, ['community_configuration'], null, 'tenant_website_content_overrides.delete', {}, undefined, change.key)
   } else {
     if (!change.text.trim() || Array.from(change.text).length > copySlots[change.key]) throw new ApplicationError(400, 'invalid_copy')
     const existing = await tx.selectFrom('tenant_website_content_overrides').select('text_value')
       .where('tenant_id', '=', tenant).where('content_key', '=', change.key).forUpdate().executeTakeFirst()
-    const changed = await sql`insert into public.tenant_website_content_overrides(tenant_id,content_key,text_value) values(${tenant},${change.key},${change.text})
-      on conflict(tenant_id,content_key) do update set text_value=excluded.text_value
-      where tenant_website_content_overrides.text_value is distinct from excluded.text_value`.execute(tx)
-    if (changed.numAffectedRows) queueAuditEvent({ auditEvents, tenant }, ['community_configuration'], null,
+    const changed = await tx.withSchema('public').insertInto('tenant_website_content_overrides')
+      .values({ tenant_id: tenant, content_key: change.key, text_value: change.text })
+      .onConflict(oc => oc.columns(['tenant_id', 'content_key'])
+        .doUpdateSet(eb => ({ text_value: eb.ref('excluded.text_value') }))
+        .whereRef('tenant_website_content_overrides.text_value', 'is distinct from', 'excluded.text_value'))
+      .executeTakeFirst()
+    if (changed.numInsertedOrUpdatedRows) queueAuditEvent({ auditEvents, tenant }, ['community_configuration'], null,
       existing ? 'tenant_website_content_overrides.update' : 'tenant_website_content_overrides.insert', {}, undefined, change.key)
   }
-  return { rows: (await sql<CommunityCopy>`select ${copyFields} from public.tenant_website_content_overrides where tenant_id=${tenant} order by content_key`.execute(tx)).rows }
+  return { rows: await tx.withSchema('public').selectFrom('tenant_website_content_overrides').select(copyFields)
+    .where('tenant_id', '=', tenant).orderBy('content_key').$narrowType<Pick<CommunityCopy, 'content_key'>>().execute() }
 }
 // Configuration writes require tenant scope and fresh facts after the root lock.
 async function authorizeConfigurationWrite(tx: Tx, actor: string, tenant: string, kind: ConfigurationKind) {
-  const site = (await sql`select id from public.tenants where id=${tenant} for no key update`.execute(tx)).rows[0]
+  const site = await tx.withSchema('public').selectFrom('tenants').select('id').where('id', '=', tenant).forNoKeyUpdate().executeTakeFirst()
   if (!site) throw new ApplicationError(404, 'missing')
   const facts = await loadCommunityManagementFacts(tx, actor, tenant)
   requireCanEditConfiguration(facts, kind)
@@ -999,12 +1015,12 @@ export async function readAccountFacts(tx: Tx, actor: string, tenant: string, ta
 }
 
 // Staff and participant permissions
-const recordMetadataColumns = ['tenant_id', 'user_id', 'created_at', 'updated_at', 'created_by', 'updated_by']
+const recordMetadataColumns = ['tenant_id', 'user_id', 'created_at', 'updated_at', 'created_by', 'updated_by'] as const
 const recordTables = { staff: 'public.tenant_staff_assignments', participant: 'public.community_account_permissions' }
 const columns = {
   staff: [...recordMetadataColumns, 'role', 'status', ...staffFlags],
   participant: [...recordMetadataColumns, 'can_post_public_events'],
-}
+} as const
 async function readAccountRecord<K extends RecordKind>(tx: Tx, actor: string, tenant: string, kind: K, target: string): Promise<Records[K]> {
   // Keep the exact route and verified identity strings for self-access.
   const row = (await sql<Records[K]>`
@@ -1060,15 +1076,15 @@ async function listAccountRecords<K extends RecordKind>(tx: Tx, actor: string, t
   return { rows: visible, next: rows.length > limit && last ? Buffer.from(JSON.stringify([...scope, last.user_id])).toString('base64url') : null }
 }
 export async function setParticipantPermission(tx: Tx, actor: string, tenant: string, target: string, enabled: boolean, auditEvents: AuditEvent[]) {
-  const site = (await sql`select id from public.tenants where id=${tenant} for no key update`.execute(tx)).rows[0]
+  const site = await tx.withSchema('public').selectFrom('tenants').select('id').where('id', '=', tenant).forNoKeyUpdate().executeTakeFirst()
   if (!site) throw new ApplicationError(404, 'missing')
   requireCanManageParticipantPermissions(await loadCommunityManagementFacts(tx, actor, tenant))
-  const before = (await sql<Records['participant']>`select ${sql.join(columns.participant.map(key => sql.id(key)))} from public.community_account_permissions
-    where tenant_id=${tenant} and user_id=${target} for update`.execute(tx)).rows[0]
+  const before = await tx.withSchema('public').selectFrom('community_account_permissions').select(columns.participant)
+    .where('tenant_id', '=', tenant).where('user_id', '=', target).forUpdate().executeTakeFirst()
   if (!before) throw new ApplicationError(404, 'missing')
   if (before.can_post_public_events === enabled) return before
-  const changed = (await sql<Records['participant']>`update public.community_account_permissions set can_post_public_events=${enabled}
-    where tenant_id=${tenant} and user_id=${target} returning ${sql.join(columns.participant.map(key => sql.id(key)))}`.execute(tx)).rows[0]
+  const changed = await tx.withSchema('public').updateTable('community_account_permissions').set({ can_post_public_events: enabled })
+    .where('tenant_id', '=', tenant).where('user_id', '=', target).returning(columns.participant).executeTakeFirst()
   if (!changed) throw new ApplicationError(404, 'missing')
   queueAuditEvent({ auditEvents, tenant }, ['community_account'], target, 'community_permissions_changed',
     { before: before.can_post_public_events, after: changed.can_post_public_events })
