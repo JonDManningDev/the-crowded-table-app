@@ -1,5 +1,24 @@
 # Account and navigation implementation audit — 2026-10-16
 
+## API route reorganization tickets — published 2026-12-03
+
+The user approved five independently verifiable implementation slices and one integrated verification checkpoint under [issue #31](https://github.com/JonDManningDev/the-crowded-table-app/issues/31). All six child issues are published and their exact bodies, open states, `ready-for-agent` labels, native parent links and native blocking edges have been verified.
+
+| Ticket | Delivery | Blocked by |
+| --- | --- | --- |
+| [#32](https://github.com/JonDManningDev/the-crowded-table-app/issues/32) | Extract self-service community lifecycle routes | None |
+| [#33](https://github.com/JonDManningDev/the-crowded-table-app/issues/33) | Establish the staff commands route | #32 |
+| [#34](https://github.com/JonDManningDev/the-crowded-table-app/issues/34) | Consolidate staff records and participant permissions | #33 |
+| [#35](https://github.com/JonDManningDev/the-crowded-table-app/issues/35) | Consolidate community configuration, roster and audit operations | #33 |
+| [#36](https://github.com/JonDManningDev/the-crowded-table-app/issues/36) | Normalize remaining API route paths | None |
+| [#37](https://github.com/JonDManningDev/the-crowded-table-app/issues/37) | Verify the complete API route reorganization | #34, #35, #36 |
+
+The parent issue body, label and open state remain unchanged. Only publication and documentation reconciliation are complete; implementation, runtime verification and deployment have not started. Each slice retains the parent specification's architecture, no-compatibility and verification requirements.
+
+## Community API route reorganization — design accepted 2026-12-03
+
+[Document 34](34-community-api-route-reorganization-spec.md) specifies the complete accepted API route inventory, including the administrative command and self-service lifecycle routes, deliberate staff-record and disciplinary-review audience changes, User Accounts namespace and collision-safe standing reference. The user confirmed the verification seams. Published as [issue #31](https://github.com/JonDManningDev/the-crowded-table-app/issues/31); exact issue-body, open-state and `ready-for-agent` label read-back passed. Documentation consistency checks reconcile 41 existing explicit registrations to 32 intended registrations, 20 automatic HEADs and 25 staff command kinds. Documentation only: no application code, schema, migration, runtime verification run or hosted changes are included. The existing reviewed HTTP baseline remains the implementation record until a separately authorized route migration.
+
 ## Typed community service queries — checkpoint 2 locally verified 2026-12-02
 
 The 13 complex conversions in [document 33](33-community-typed-service-queries-spec.md) use typed correlated predicates, lateral joins, database function expressions, conditional projections and PostgreSQL JSON helpers. Configuration and profile/preferences queries retain native driver timestamps; nested JSON projections preserve their response fields and null behavior. The scoped review against checkpoint `1df6c3f` confirms equivalent predicate grouping, tenant/identity correlations, projections, request and directory ordering, cursor/error precedence, statement counts, lock scope and transaction sequencing. An AST-based inventory against `ae0439e` confirms all 28 selected functions have eliminated handwritten SQL, and the four excluded function declarations are unchanged.

@@ -121,7 +121,7 @@ Supplying the authorization and service layers are typical TypeScript types from
 
 The Fastify API handles application data. Authentication itself (including registration, login and password recovery) is handled through Supabase Auth. All application API endpoints require a valid Supabase access token in the `Authorization: Bearer <token>` header, except for the three public community endpoints listed below and health checks. The public community endpoints accept an optional access token, but reject an invalid token if one is supplied. Health checks do not require authentication. Protected operations are subject to the relevant authorization rules, documented in the [intended access matrix](docs/16-intended-access-matrix.md).
 
-In local development, the API is available at `http://127.0.0.1:3001`, and Vite proxies requests under `/api` to that address. The list below describes the 41 explicitly registered HTTP operations. Fastify also provides a corresponding `HEAD` route for each of the 28 `GET` routes, with the same authorization requirements and no response body. For exact path parameters, query parameters, JSON request bodies and response schemas, see the feature's route and TypeBox schema files:
+In local development, the API is available at `http://127.0.0.1:3001`, and Vite proxies requests under `/api` to that address. **The endpoint inventory below is the planned route reorganization, not the currently implemented HTTP contract.** See the [accepted community route design](docs/34-community-api-route-reorganization-spec.md) for the administrative command and self-service lifecycle changes. The current implementation still has 41 explicitly registered HTTP operations and a corresponding automatic `HEAD` route for each of the 28 `GET` routes. For implemented path parameters, query parameters, JSON request bodies and response schemas, see the feature's route and TypeBox schema files:
 
 - Communities: [`routes.ts`](server/src/features/communities/routes.ts) and [`json-schema.ts`](server/src/features/communities/json-schema.ts).
 - User Accounts: [`routes.ts`](server/src/features/user-accounts/routes.ts) and [`json-schema.ts`](server/src/features/user-accounts/json-schema.ts).
@@ -132,73 +132,63 @@ Application errors use a JSON response containing `code` and `requestId`. In par
 
 #### Public Access and Standing
 
-- `GET /api/community-standings` — Retrieve the community account standing reference.
+- `GET /api/public/community-standings` — Retrieve the community account standing reference without reserving a community slug.
 - `GET /api/public/communities/:slug` — Retrieve public landing information for a specific community.
 - `GET /api/public/communities/:slug/directory` — List publicly visible community directory entries.
 
-#### Creation and Lifecycle
+#### Creation and Self-service Lifecycle
 
 - `POST /api/communities` — Create a new community.
-- `POST /api/communities/:tenantId/commands` — Execute a community lifecycle command. The JSON body specifies the command with `kind`:
-  - Community participation: `join`, `deactivate`, `reactivate`, `withdraw`, `approve`, `suspend`, `remove`, `clear`.
-  - Staff assignments and permissions: `grant`, `resume`, `revoke`, `reappoint`, `permissions`.
-  - Community archive/restore: `archive` with `archived` set to `true` or `false`.
-  - Each command has its own required fields and authorization conditions.
+- `GET /api/communities/:tenantId/accounts/me/entry-request` — Retrieve the current user's community entry request.
+- `POST /api/communities/:tenantId/accounts/me/entry-request` — Initiate joining the community.
+- `DELETE /api/communities/:tenantId/accounts/me/entry-request` — Withdraw the current user's specified entry request.
+- `POST /api/communities/:tenantId/accounts/me/deactivate` — Deactivate the current user's community account.
+- `POST /api/communities/:tenantId/accounts/me/reactivate` — Reactivate the current user's community account or request return when restricted.
 
-#### Requests and Reviews
+#### Staff Commands
 
-- `GET /api/communities/:tenantId/me/request` — Retrieve the current user's community entry request.
-- `GET /api/communities/:tenantId/accounts/:target/review` — Retrieve information for reviewing a specific community account.
-- `GET /api/communities/:tenantId/staff-candidates` — List eligible candidates for staff appointments.
-- `GET /api/communities/:tenantId/activation-requests` — List pending community entry requests.
+- `POST /api/communities/:tenantId/staff/commands` — Execute a staff-authorized administrative operation. The JSON body specifies the operation with `kind`:
+  - Community account management: `approveJoinRequest`, `suspendAccount`, `removeUserFromCommunity`, `clearAccountRestriction`, `listEntryRequests`, `reviewAccount`, `listAccounts`.
+  - Staff management: `grantStaffAssignment`, `resumeStaffAssignment`, `revokeStaffAssignment`, `reappointStaff`, `updateStaffPermissions`, `listStaffCandidates`, `listStaff`, `readStaff`.
+  - Participant permissions: `listParticipantPermissions`, `readParticipantPermissions`, `updateParticipantPermissions`.
+  - Community administration: `updateDetails`, `updateSettings`, `saveCopy`, `deleteCopy`, `archiveCommunity`, `restoreCommunity`, `audit`.
+
+Each of the 25 command kinds has its own required fields, return contract and staff or owner authorization requirements. See the [route reorganization specification](docs/34-community-api-route-reorganization-spec.md) for the mapping and authority boundaries.
 
 #### Profiles and Preferences
 
 - `GET /api/communities/:tenantId/accounts/:userId/profile` — Retrieve a specific user's community profile when visible to the requesting user.
-- `PATCH /api/communities/:tenantId/me/profile` — Update the current user's community profile.
-- `GET /api/communities/:tenantId/me/preferences` — Retrieve the current user's community-specific preferences.
-- `PATCH /api/communities/:tenantId/me/preferences` — Update the current user's community-specific preferences.
+- `PATCH /api/communities/:tenantId/accounts/me/profile` — Update the current user's community profile.
+- `GET /api/communities/:tenantId/accounts/me/preferences` — Retrieve the current user's community-specific preferences.
+- `PATCH /api/communities/:tenantId/accounts/me/preferences` — Update the current user's community-specific preferences.
 
 #### Configuration and Page Content
 
 - `GET /api/communities/:tenantId/details` — Retrieve the community's details.
-- `PATCH /api/communities/:tenantId/details` — Update the community's details.
 - `GET /api/communities/:tenantId/settings` — Retrieve the community's settings.
-- `PATCH /api/communities/:tenantId/settings` — Update the community's settings.
 - `GET /api/communities/:tenantId/copy` — Retrieve customized community page content.
-- `PUT /api/communities/:tenantId/copy/:contentKey` — Save custom content for a specific community page content key.
-- `DELETE /api/communities/:tenantId/copy/:contentKey` — Remove a content override, restoring the default content.
 
 #### Directories and Account Records
 
 - `GET /api/communities/:tenantId/directory` — List entries in the community member directory.
-- `GET /api/communities/:tenantId/accounts` — List community account records for the community owner.
 - `GET /api/communities/:tenantId/accounts/:userId` — Retrieve a specific community's account record for a user.
 
-#### Staff and Participant Permissions
+#### Self-service Participant Permissions
 
-- `GET /api/communities/:tenantId/staff` — List community staff records.
-- `GET /api/communities/:tenantId/staff/:userId` — Retrieve a specific user's community staff record.
-- `GET /api/communities/:tenantId/participant-permissions` — List community participant permission records.
-- `GET /api/communities/:tenantId/accounts/:userId/permissions` — Retrieve a specific community account's participant permissions.
-- `PATCH /api/communities/:tenantId/accounts/:userId/permissions` — Update a community account's participant permissions.
-
-#### Audit History
-
-- `GET /api/communities/:tenantId/history` — Retrieve authorized, paginated community audit history.
+- `GET /api/communities/:tenantId/accounts/me/permissions` — Retrieve the current user's own participant permissions.
 
 ### User Accounts
 
-- `GET /api/me/preferences` — Retrieve the current user's account preferences.
-- `PUT /api/me/preferences` — Update the current user's account preferences.
-- `GET /api/me/profile` — Retrieve the current user's global profile.
-- `PUT /api/me/profile` — Save the current user's global profile.
-- `GET /api/me/communities` — List the current user's community relationships.
-- `GET /api/profiles` — Search for discoverable global profiles.
-- `GET /api/profiles/:userId` — Retrieve another user's global profile when visible to the requesting user.
-- `GET /api/me/blocks` — List the users the current user has blocked.
-- `PUT /api/me/blocks/:userId` — Block a user.
-- `DELETE /api/me/blocks/:userId` — Unblock a user.
+- `GET /api/user-accounts/me/preferences` — Retrieve the current user's account preferences.
+- `PUT /api/user-accounts/me/preferences` — Update the current user's account preferences.
+- `GET /api/user-accounts/me/profile` — Retrieve the current user's global profile.
+- `PUT /api/user-accounts/me/profile` — Save the current user's global profile.
+- `GET /api/user-accounts/me/communities` — List the current user's community relationships.
+- `GET /api/user-accounts/profiles` — Search for discoverable global profiles.
+- `GET /api/user-accounts/profiles/:userId` — Retrieve another user's global profile when visible to the requesting user.
+- `GET /api/user-accounts/me/blocks` — List the users the current user has blocked.
+- `PUT /api/user-accounts/me/blocks/:userId` — Block a user.
+- `DELETE /api/user-accounts/me/blocks/:userId` — Unblock a user.
 
 ### Health
 
