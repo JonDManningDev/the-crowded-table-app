@@ -61,10 +61,10 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   const races = []
   const verify = verifyBearer(projectUrl, anonKey)
   const path = '/api/communities/' + tenant
-  const command = (actor, body, status = 200) => http(actor, path + '/commands', 'POST', body, status)
+  const command = (actor, body, status = 200) => http(actor, path + '/staff/commands', 'POST', body, status)
   const settings = (actor, body, status = 200) => http(actor, path + '/settings', 'PATCH', body, status)
   const preferences = (actor, body, status = 200) => http(actor, path + '/accounts/me/preferences', body ? 'PATCH' : 'GET', body, status)
-  const review = actor => http(owner, path + '/accounts/' + actor.id + '/review')
+  const review = actor => http(owner, path + '/staff/commands', 'POST', { kind: 'reviewAccount', target: actor.id })
   const history = actor => http(actor, path + '/history?limit=100')
   const transaction = (actor, work, options) => withEligibleActorTransaction(db, { actorId: actor.id, requestId: randomUUID() }, work, options)
 
@@ -134,9 +134,9 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   await http(owner, '/api/user-accounts/profiles/' + other.id)
   console.log('PASS account-ID block and profile withholding independent of discoverability')
 
-  await command(owner, { kind: 'permissions', target: member.id, permissions: { can_manage_settings: true } })
+  await command(owner, { kind: 'updateStaffPermissions', target: member.id, permissions: { can_manage_settings: true } })
   await observeRace(holdCommunityCommandBeforeCommit({ endpoint, verify, tenant, actor: owner,
-    path: '/commands', body: { kind: 'archive', archived: true }, expectedOutcome: 'archived' }),
+    path: '/staff/commands', body: { kind: 'archiveCommunity' }, expectedOutcome: 'archived' }),
     () => settings(member, { pause_community_events: true }, 403))
   await http(member, path + '/accounts/' + member.id + '/profile', 'GET', undefined, 404)
   const archived = await transaction(member, async tx => {
@@ -145,14 +145,14 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   })
   assert.deepEqual(archived, [])
   assert.ok((await http(member, '/api/user-accounts/me/communities')).rows.some(row => row.id === tenant))
-  await command(owner, { kind: 'archive', archived: false })
+  await command(owner, { kind: 'restoreCommunity' })
   await race(member, (tx, auditEvents) => configurationSettings(tx, member.id, tenant, { pause_community_events: true }, auditEvents),
-    () => command(owner, { kind: 'archive', archived: true }), { initialTenantId: tenant })
-  await command(owner, { kind: 'archive', archived: false })
+    () => command(owner, { kind: 'archiveCommunity' }), { initialTenantId: tenant })
+  await command(owner, { kind: 'restoreCommunity' })
   await settings(owner, { pause_community_events: false })
-  const revoke = { kind: 'permissions', target: member.id, permissions: { can_manage_settings: false } }
+  const revoke = { kind: 'updateStaffPermissions', target: member.id, permissions: { can_manage_settings: false } }
   await observeRace(holdCommunityCommandBeforeCommit({ endpoint, verify, tenant, actor: owner,
-    path: '/commands', body: revoke, expectedOutcome: 'saved' }),
+    path: '/staff/commands', body: revoke, expectedOutcome: 'saved' }),
     () => settings(member, { pause_community_events: true }, 403))
   await command(owner, { ...revoke, permissions: { can_manage_settings: true } })
   await race(member, (tx, auditEvents) => configurationSettings(tx, member.id, tenant, { pause_community_events: true }, auditEvents),
@@ -191,10 +191,10 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
     assert.deepEqual((await history(owner)).rows, noOp)
   } finally { await app.close() }
 
-  await command(owner, { kind: 'grant', target: other.id })
-  await command(owner, { kind: 'permissions', target: other.id, permissions: { can_audit_staff_accounts: true } })
+  await command(owner, { kind: 'grantStaffAssignment', target: other.id })
+  await command(owner, { kind: 'updateStaffPermissions', target: other.id, permissions: { can_audit_staff_accounts: true } })
   const reason = 'Hosted private discipline reason'
-  await command(owner, { kind: 'suspend', target: member.id, revision: (await review(member)).revision, reason })
+  await command(owner, { kind: 'suspendAccount', target: member.id, revision: (await review(member)).revision, reason })
   const all = (await history(owner)).rows
   const suspension = all.find(row => row.action === 'community_suspended')
   const linked = all.find(row => row.action === 'staff_revoked' && row.operation_id === suspension.operation_id)
@@ -204,7 +204,7 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   assert.ok(staffHistory.some(row => row.id === linked.id))
   assert.ok(!JSON.stringify(staffHistory).includes(reason))
   await http(member, path + '/accounts/me/profile', 'PATCH', { display_name: 'Suspended hosted member', bio: null })
-  await command(owner, { kind: 'clear', target: member.id, revision: (await review(member)).revision })
+  await command(owner, { kind: 'clearAccountRestriction', target: member.id, revision: (await review(member)).revision })
 
   for (const probe of [
     tx => sql`update public.tenant_admin_actions set reason='forged' where id=${suspension.id}`.execute(tx),

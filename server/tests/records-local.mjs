@@ -69,7 +69,7 @@ try {
   const owner=await user(), grant=await user(), manager=await user(), member=await user(), pending=await user(), outsider=await user()
   const tenant=await community(owner), otherTenant=await community(outsider)
   const path='/api/communities/'+tenant
-  const cmd=(actor,body,status=200)=>http(actor,path+'/commands','POST',body,status)
+  const cmd=(actor,body,status=200)=>http(actor,path+'/staff/commands','POST',body,status)
   const staff=(actor,target,status=200)=>http(actor,path+'/staff/'+target,'GET',undefined,status)
   const permissions=(actor,target,value,status=200)=>http(actor,path+'/accounts/'+target+'/permissions',value===undefined?'GET':'PATCH',value===undefined?undefined:{can_post_public_events:value},status)
   const list=(actor,kind,query='',status=200)=>http(actor,path+'/'+kind+query,'GET',undefined,status)
@@ -77,9 +77,9 @@ try {
   await http(pending, path + '/accounts/me/entry-request', 'POST', join)
   await http(owner,path+'/settings','PATCH',{auto_approve_users:true})
   for(const actor of [grant,manager,member]) await http(actor, path + '/accounts/me/entry-request', 'POST', join)
-  for(const actor of [grant,manager]) await cmd(owner,{kind:'grant',target:actor.id})
-  await cmd(owner,{kind:'permissions',target:grant.id,permissions:{can_grant_staff:true,can_audit_staff_accounts:true}})
-  await cmd(owner,{kind:'permissions',target:manager.id,permissions:{can_manage_community_permissions:true,can_audit_community_accounts:true}})
+  for(const actor of [grant,manager]) await cmd(owner,{kind:'grantStaffAssignment',target:actor.id})
+  await cmd(owner,{kind:'updateStaffPermissions',target:grant.id,permissions:{can_grant_staff:true,can_audit_staff_accounts:true}})
+  await cmd(owner,{kind:'updateStaffPermissions',target:manager.id,permissions:{can_manage_community_permissions:true,can_audit_community_accounts:true}})
   const metadata=['tenant_id','user_id','created_at','updated_at','created_by','updated_by']
   const expectedStaff=[...metadata,'role','status',...staffFlags].sort()
   const expectedPermissions=[...metadata,'can_post_public_events'].sort()
@@ -216,17 +216,17 @@ try {
     ()=>admin.query('update public.tenant_staff_assignments set can_grant_staff=false where tenant_id=$1 and user_id=$2',[tenant,grant.id]),
     readStaff),permittedStaff)
   await verifyStaffRevocation()
-  await cmd(owner,{kind:'permissions',target:grant.id,permissions:{can_grant_staff:true}})
+  await cmd(owner,{kind:'updateStaffPermissions',target:grant.id,permissions:{can_grant_staff:true}})
   await changeBeforeDelivery('can_grant_staff',readStaff,await readStaff(),
-    ()=>cmd(owner,{kind:'permissions',target:grant.id,permissions:{can_grant_staff:false}}),verifyStaffRevocation)
-  await cmd(owner,{kind:'permissions',target:grant.id,permissions:{can_grant_staff:true}})
-  const priorReview=await http(grant,path+'/accounts/'+grant.id+'/review')
+    ()=>cmd(owner,{kind:'updateStaffPermissions',target:grant.id,permissions:{can_grant_staff:false}}),verifyStaffRevocation)
+  await cmd(owner,{kind:'updateStaffPermissions',target:grant.id,permissions:{can_grant_staff:true}})
+  const priorReview=await cmd(owner, { kind: 'reviewAccount', target: grant.id })
   const changed=await permissions(manager,grant.id,true)
   assert.equal(changed.can_post_public_events,true);assert.equal(changed.updated_by,manager.id)
   assert.equal((await staff(grant,grant.id)).can_manage_community_permissions,false)
   const repeated=await permissions(manager,grant.id,true)
   assert.deepEqual(repeated,changed)
-  assert.deepEqual(await http(grant,path+'/accounts/'+grant.id+'/review'),priorReview,'permission writes preserve account revisions')
+  assert.deepEqual(await cmd(owner, { kind: 'reviewAccount', target: grant.id }),priorReview,'permission writes preserve account revisions')
   await permissions(manager,randomUUID(),true,404)
   const audit=(await admin.query("select a.* from public.tenant_admin_actions a where a.tenant_id=$1 and a.action='community_permissions_changed'",[tenant])).rows
   assert.equal(audit.length,1);assert.deepEqual(audit[0].details,{before:false,after:true})
@@ -284,7 +284,7 @@ try {
   const pendingRequest=await http(pending,path+'/accounts/me/entry-request')
   for(const actor of [pending,member]) assert.equal((await permissions(manager,actor.id,true)).can_post_public_events,true)
   assert.deepEqual(await http(pending,path+'/accounts/me/entry-request'),pendingRequest,'permission writes preserve pending request identity')
-  await cmd(owner,{kind:'suspend',target:member.id,revision:(await http(owner,path+'/accounts/'+member.id+'/review')).revision})
+  await cmd(owner,{kind:'suspendAccount',target:member.id,revision:(await http(owner,path + '/staff/commands', 'POST', { kind: 'reviewAccount', target: member.id })).revision})
   assert.equal((await permissions(member,member.id)).can_post_public_events,true)
   await permissions(member,member.id,false,403)
   await http(member, path + '/accounts/me/deactivate', 'POST', undefined, 200)
@@ -293,9 +293,9 @@ try {
   await http(grant, path + '/accounts/me/deactivate', 'POST', undefined, 200)
   assert.equal((await staff(grant,grant.id)).status,'paused');await list(grant,'staff','',404)
   await http(grant, path + '/accounts/me/reactivate', 'POST', undefined, 200)
-  await list(grant,'staff','',404);await cmd(owner,{kind:'resume',target:grant.id})
+  await list(grant,'staff','',404);await cmd(owner,{kind:'resumeStaffAssignment',target:grant.id})
   assert.equal((await list(grant,'staff')).rows.length,3)
-  await cmd(owner,{kind:'revoke',target:grant.id})
+  await cmd(owner,{kind:'revokeStaffAssignment',target:grant.id})
   assert.equal((await staff(grant,grant.id)).status,'revoked');await list(grant,'staff','',404)
   await admin.query("update auth.users set banned_until=now()+interval '1 hour' where id=$1",[manager.id])
   await permissions(manager,manager.id,undefined,403);await permissions(manager,member.id,true,403)
@@ -334,15 +334,15 @@ try {
     ()=>admin.query('update public.tenant_staff_assignments set can_manage_community_permissions=false where tenant_id=$1 and user_id=$2',[tenant,manager.id]),
     readPermissions),permittedPermissions)
   await verifyPermissionRevocation()
-  await cmd(owner,{kind:'permissions',target:manager.id,permissions:{can_manage_community_permissions:true}})
+  await cmd(owner,{kind:'updateStaffPermissions',target:manager.id,permissions:{can_manage_community_permissions:true}})
   await changeBeforeDelivery('can_post_public_events',readPermissions,await readPermissions(),
-    ()=>cmd(owner,{kind:'permissions',target:manager.id,permissions:{can_manage_community_permissions:false}}),verifyPermissionRevocation)
-  await cmd(owner,{kind:'permissions',target:manager.id,permissions:{can_manage_community_permissions:true}})
+    ()=>cmd(owner,{kind:'updateStaffPermissions',target:manager.id,permissions:{can_manage_community_permissions:false}}),verifyPermissionRevocation)
+  await cmd(owner,{kind:'updateStaffPermissions',target:manager.id,permissions:{can_manage_community_permissions:true}})
   await afterLockedChange(
     ()=>admin.query('update public.tenant_staff_assignments set can_manage_community_permissions=false where tenant_id=$1 and user_id=$2',[tenant,manager.id]),
     ()=>permissions(manager,member.id,true,403))
   await list(manager,'participant-permissions','?cursor='+savedCursor,404)
-  await cmd(owner,{kind:'permissions',target:manager.id,permissions:{can_manage_community_permissions:true}})
+  await cmd(owner,{kind:'updateStaffPermissions',target:manager.id,permissions:{can_manage_community_permissions:true}})
   await afterLockedChange(
     ()=>admin.query("update public.tenants set operational_status='archived' where id=$1",[tenant]),
     ()=>permissions(manager,member.id,true,403))
@@ -360,7 +360,7 @@ try {
       assert.deepEqual((await sql`select user_id from ${sql.table(relation)} where tenant_id=${tenant}`.execute(tx)).rows,[])
     }
   })
-  await cmd(owner,{kind:'archive',archived:false})
+  await cmd(owner,{kind: 'restoreCommunity'})
   // An admitted permission write holds the tenant root through its effects.
   async function admittedOperation(work,compete) {
     let release,ready
@@ -383,10 +383,10 @@ try {
     return result
   }
   await admittedOperation((tx, auditEvents) => setParticipantPermission(tx,manager.id,tenant,member.id,false, auditEvents),
-    ()=>cmd(owner,{kind:'permissions',target:manager.id,permissions:{can_manage_community_permissions:false}}))
+    ()=>cmd(owner,{kind:'updateStaffPermissions',target:manager.id,permissions:{can_manage_community_permissions:false}}))
   assert.equal((await permissions(owner,member.id)).can_post_public_events,false)
   await permissions(manager,member.id,true,403)
-  await cmd(owner,{kind:'permissions',target:manager.id,permissions:{can_manage_community_permissions:true}})
+  await cmd(owner,{kind:'updateStaffPermissions',target:manager.id,permissions:{can_manage_community_permissions:true}})
   const permissionEvents=async()=>(await admin.query("select details from public.tenant_admin_actions where tenant_id=$1 and target_user_id=$2 and action='community_permissions_changed' order by created_at,id",[tenant,member.id])).rows.map(row=>row.details)
   const beforeConcurrent=await permissionEvents()
   const admitted=await admittedOperation((tx, auditEvents) => setParticipantPermission(tx,manager.id,tenant,member.id,true, auditEvents),

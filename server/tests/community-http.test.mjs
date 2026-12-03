@@ -19,11 +19,9 @@ const operations = [
   {"group":2,"name":"withdrawCommunityEntryRequest","method":"DELETE","path":"/api/communities/:tenantId/accounts/me/entry-request","params":true,"query":true,"body":false,"public":false},
   {"group":2,"name":"deactivateOwnCommunityAccount","method":"POST","path":"/api/communities/:tenantId/accounts/me/deactivate","params":true,"query":false,"body":false,"public":false},
   {"group":2,"name":"reactivateOwnCommunityAccount","method":"POST","path":"/api/communities/:tenantId/accounts/me/reactivate","params":true,"query":false,"body":false,"public":false},
-  {"group":2,"name":"approveJoinCommunityRequest","method":"POST","path":"/api/communities/:tenantId/commands","params":true,"query":false,"body":true,"public":false},
+  {"group":2,"name":"approveJoinCommunityRequest","method":"POST","path":"/api/communities/:tenantId/staff/commands","params":true,"query":false,"body":true,"public":false},
   {"group":3,"name":"readOwnCommunityEntryRequest","method":"GET","path":"/api/communities/:tenantId/accounts/me/entry-request","params":true,"query":false,"body":false,"public":false},
-  {"group":3,"name":"reviewAccount","method":"GET","path":"/api/communities/:tenantId/accounts/:target/review","params":true,"query":false,"body":false,"public":false},
   {"group":3,"name":"staffCandidates","method":"GET","path":"/api/communities/:tenantId/staff-candidates","params":true,"query":true,"body":false,"public":false},
-  {"group":3,"name":"pendingRequests","method":"GET","path":"/api/communities/:tenantId/activation-requests","params":true,"query":true,"body":false,"public":false},
   {"group":4,"name":"readProfile","method":"GET","path":"/api/communities/:tenantId/accounts/:userId/profile","params":true,"query":false,"body":false,"public":false},
   {"group":4,"name":"saveOwnProfile","method":"PATCH","path":"/api/communities/:tenantId/accounts/me/profile","params":true,"query":false,"body":true,"public":false},
   {"group":4,"name":"readOwnPreferences","method":"GET","path":"/api/communities/:tenantId/accounts/me/preferences","params":true,"query":false,"body":false,"public":false},
@@ -51,17 +49,17 @@ const fullPermissions = Object.fromEntries(staffFlags.map(flag => [flag, false])
 const partialPermissions = { can_grant_staff: false }
 const discipline = { target: targetId, revision: actorId, reason: '' }
 const commandCases = [
-  ['approveJoinCommunityRequest', { kind: 'approve', requestId: targetId, revision: actorId }, { revision: undefined }, [targetId, actorId]],
-  ['suspendCommunityAccount', { kind: 'suspend', ...discipline }, { reason: false }, [discipline]],
-  ['removeUserFromCommunity', { kind: 'remove', target: targetId, revision: actorId }, { target: 1 }, [{ ...discipline, reason: undefined }]],
-  ['clearCommunityAccountRestriction', { kind: 'clear', target: targetId, revision: actorId }, { revision: undefined }, [{ ...discipline, reason: undefined }]],
-  ['grantCommunityStaffAssignment', { kind: 'grant', target: targetId }, { permissions: fullPermissions }, [targetId]],
-  ['resumeCommunityStaffAssignment', { kind: 'resume', target: targetId }, { target: undefined }, [targetId]],
-  ['revokeCommunityStaffAssignment', { kind: 'revoke', target: targetId, reason: 'Reason' }, { reason: null }, [targetId, 'Reason']],
-  ['reappointCommunityStaff', { kind: 'reappoint', target: targetId, permissions: fullPermissions }, { permissions: { can_grant_staff: true } }, [targetId, fullPermissions]],
-  ['changeCommunityStaffPermissions', { kind: 'permissions', target: targetId, permissions: partialPermissions }, { permissions: {} }, [targetId, partialPermissions]],
-  ['archiveCommunity', { kind: 'archive', archived: true }, { archived: 'true' }, []],
-  ['restoreCommunity', { kind: 'archive', archived: false }, { archived: 'false' }, []],
+  ['approveJoinCommunityRequest', { kind: 'approveJoinRequest', requestId: targetId, revision: actorId }, { revision: undefined }, [targetId, actorId]],
+  ['suspendCommunityAccount', { kind: 'suspendAccount', ...discipline }, { reason: false }, [discipline]],
+  ['removeUserFromCommunity', { kind: 'removeUserFromCommunity', target: targetId, revision: actorId }, { target: 1 }, [{ ...discipline, reason: undefined }]],
+  ['clearCommunityAccountRestriction', { kind: 'clearAccountRestriction', target: targetId, revision: actorId }, { revision: undefined }, [{ ...discipline, reason: undefined }]],
+  ['grantCommunityStaffAssignment', { kind: 'grantStaffAssignment', target: targetId }, { permissions: fullPermissions }, [targetId]],
+  ['resumeCommunityStaffAssignment', { kind: 'resumeStaffAssignment', target: targetId }, { target: undefined }, [targetId]],
+  ['revokeCommunityStaffAssignment', { kind: 'revokeStaffAssignment', target: targetId, reason: 'Reason' }, { reason: null }, [targetId, 'Reason']],
+  ['reappointCommunityStaff', { kind: 'reappointStaff', target: targetId, permissions: fullPermissions }, { permissions: { can_grant_staff: true } }, [targetId, fullPermissions]],
+  ['changeCommunityStaffPermissions', { kind: 'updateStaffPermissions', target: targetId, permissions: partialPermissions }, { permissions: {} }, [targetId, partialPermissions]],
+  ['archiveCommunity', { kind: 'archiveCommunity' }, { archived: true }, []],
+  ['restoreCommunity', { kind: 'restoreCommunity' }, { archived: false }, []],
 ]
 
 function contract(operation) { return baseline.schemas[`${operation.method} ${operation.path}`] }
@@ -91,7 +89,6 @@ function response(operation) {
   return { status, dto: sample(schemas[status]) }
 }
 function result(operation, dto) {
-  if (operation.name === 'reviewAccount') return { row: dto }
   if (operation.name === 'readProfile') {
     // Exact-profile responses use a closed union to distinguish withheld details.
     const { internal_secret: _ignored, ...profile } = dto
@@ -111,7 +108,7 @@ function harness(t) {
   }]
   const publicOps = Object.fromEntries(operations.filter(operation => operation.public).map(operation => stub(operation.name)))
   const protectedNames = new Set([...operations.filter(operation => !operation.public).map(operation => operation.name),
-    ...commandCases.map(([name]) => name)])
+    ...commandCases.map(([name]) => name), 'reviewAccount', 'pendingRequests'])
   const protectedOps = Object.fromEntries(Array.from(protectedNames, stub))
   const verify = async header => { verified.push(header); return header === authorization.authorization ? actorId : null }
   const app = Fastify({ bodyLimit: 8192, requestIdHeader: false, genReqId: () => randomUUID(),
@@ -172,10 +169,10 @@ function error(h, operation, response, status, code, head = false) {
 }
 
 test('community plugins register each migrated operation exactly once and dispatch only service inputs', async t => {
-  assert.equal(operations.length, 33)
+  assert.equal(operations.length, 31)
   assert.equal(operations.filter(operation => operation.public).length, 3)
-  assert.equal(operations.filter(operation => !operation.public).length, 30)
-  assert.equal(operations.filter(operation => operation.method === 'GET').length, 20)
+  assert.equal(operations.filter(operation => !operation.public).length, 28)
+  assert.equal(operations.filter(operation => operation.method === 'GET').length, 18)
   const h = harness(t)
   await h.app.ready()
   const expected = operations.flatMap(operation => [`${operation.method} ${operation.path}`,
@@ -231,13 +228,13 @@ test('service denials retain operation-specific eligibility, missing and unavail
   const h = harness(t)
   for (const operation of operations.filter(operation => !operation.public)) {
     h.queue(operation.name, new IneligibleActorError())
-    error(h, operation, await h.app.inject(input(operation)), 403, operation.name === 'reviewAccount' ? 'unavailable' : 'ineligible')
+    error(h, operation, await h.app.inject(input(operation)), 403, 'ineligible')
   }
-  for (const operation of operations.filter(operation => ['readOwnCommunityEntryRequest', 'reviewAccount', 'readProfile'].includes(operation.name))) {
+  for (const operation of operations.filter(operation => ['readOwnCommunityEntryRequest', 'readProfile'].includes(operation.name))) {
     h.queue(operation.name, { status: 404 })
-    error(h, operation, await h.app.inject(input(operation)), 404, operation.name === 'reviewAccount' ? 'unavailable' : 'missing')
+    error(h, operation, await h.app.inject(input(operation)), 404, 'missing')
   }
-  for (const operation of operations.filter(operation => !operation.public && !['readOwnCommunityEntryRequest', 'reviewAccount', 'readProfile'].includes(operation.name))) {
+  for (const operation of operations.filter(operation => !operation.public && !['readOwnCommunityEntryRequest', 'readProfile'].includes(operation.name))) {
     h.queue(operation.name, new ApplicationError(404, 'missing'))
     error(h, operation, await h.app.inject(input(operation)), 404, 'missing')
   }
@@ -449,12 +446,16 @@ test('community command tags accept their own fields and reject invalid variants
   }
   for (const payload of [
     { kind: 'unknown' },
+    { kind: 'approve', requestId: targetId, revision: actorId },
+    { kind: 'archive', archived: true },
+    { kind: 'listEntryRequests', after: 'invalid' },
+    { kind: 'reviewAccount', target: targetId, after: actorId },
     { kind: 'join', profile },
     { kind: 'withdraw', requestId: targetId },
     { kind: 'deactivate' },
     { kind: 'reactivate' },
-    { kind: 'permissions', target: targetId, permissions: { can_grant_staff: true, unknown: false } },
-    { kind: 'permissions', target: targetId, permissions: { can_grant_staff: 'true' } },
+    { kind: 'updateStaffPermissions', target: targetId, permissions: { can_grant_staff: true, unknown: false } },
+    { kind: 'updateStaffPermissions', target: targetId, permissions: { can_grant_staff: 'true' } },
   ]) {
     error(h, operation, await h.app.inject({ ...request, payload }), 400, 'invalid_request')
   }
@@ -558,4 +559,39 @@ test('own entry request read replaces the retired request route', async t => {
   h.queue('readOwnCommunityEntryRequest', { request: null })
   assert.deepEqual((await h.app.inject({ url, headers: authorization })).json(), { request: null })
   assert.equal((await h.app.inject({ url: '/api/communities/' + tenantId + '/me/request', headers: authorization })).statusCode, 404)
+})
+
+test('staff commands return operation-specific review and queue projections', async t => {
+  const h = harness(t)
+  const request = { method: 'POST', url: `/api/communities/${tenantId}/staff/commands`, headers: authorization }
+  const review = { standing: 'pending', revision: targetId }
+  h.queue('reviewAccount', { row: { ...review, request_id: actorId, outcome: 'ignored', tenantId } })
+  const reviewed = await h.app.inject({ ...request, payload: { kind: 'reviewAccount', target: targetId } })
+  assert.equal(reviewed.statusCode, 200)
+  assert.deepEqual(reviewed.json(), review)
+  assert.deepEqual(h.calls.at(-1).args.slice(1), [{ tenantId, target: targetId }])
+  h.queue('reviewAccount', { status: 404 })
+  assert.equal((await h.app.inject({ ...request, payload: { kind: 'reviewAccount', target: targetId } })).json().code, 'unavailable')
+  h.queue('reviewAccount', new IneligibleActorError())
+  const deniedReview = await h.app.inject({ ...request, payload: { kind: 'reviewAccount', target: targetId } })
+  assert.equal(deniedReview.statusCode, 403)
+  assert.equal(deniedReview.json().code, 'unavailable')
+  const row = { id: targetId, kind: 'join', user_id: actorId, requested_at: '2026-11-04T00:00:00.000Z', revision: targetId, standing: 'pending', first_approved_at: null, has_disciplinary_restriction: false, display_name: 'Player' }
+  for (const page of [{ rows: [row], next: targetId }, { rows: [], next: null }]) {
+    h.queue('pendingRequests', { ...page, outcome: 'ignored', tenantId, revision: targetId, standing: 'pending',
+      rows: page.rows.map(item => ({ ...item, internal_secret: 'omit' })) })
+    const received = await h.app.inject({ ...request, payload: { kind: 'listEntryRequests', after: targetId } })
+    assert.equal(received.statusCode, 200)
+    assert.deepEqual(received.json(), page)
+    assert.deepEqual(h.calls.at(-1).args.slice(1), [{ tenantId }, { after: targetId }])
+  }
+})
+
+test('the replaced staff command, review and entry queue routes are not registered', async t => {
+  const h = harness(t)
+  const path = `/api/communities/${tenantId}`
+  for (const [method, url] of [['POST', `${path}/commands`], ['GET', `${path}/activation-requests`], ['GET', `${path}/accounts/${targetId}/review`]]) {
+    assert.equal((await h.app.inject({ method, url, headers: authorization })).statusCode, 404)
+  }
+  assert.equal(h.calls.length, 0)
 })

@@ -20,14 +20,23 @@ export type CreateCommunityInput = {
   name: string; slug: string; country: string; timezone: string; region: string; city: string; profile: CuratedProfile
 }
 type DisciplineInput = { target: string; revision: string; reason?: string }
-export type CommunityCommand =
-  | { kind: 'approve'; requestId: string; revision: string }
-  | ({ kind: 'suspend' } & DisciplineInput)
-  | ({ kind: 'remove' } & DisciplineInput)
-  | ({ kind: 'clear' } & DisciplineInput)
-  | { kind: 'grant' | 'resume'; target: string }
-  | { kind: 'revoke'; target: string; reason?: string }
-  | { kind: 'reappoint'; target: string; permissions: StaffPermissions }
-  | { kind: 'permissions'; target: string; permissions: Partial<StaffPermissions> }
-  | { kind: 'archive'; archived: boolean }
+export type StaffLifecycleCommand =
+  | { kind: 'approveJoinRequest'; requestId: string; revision: string }
+  | ({ kind: 'suspendAccount' } & DisciplineInput)
+  | ({ kind: 'removeUserFromCommunity' } & DisciplineInput)
+  | ({ kind: 'clearAccountRestriction' } & DisciplineInput)
+  | { kind: 'grantStaffAssignment' | 'resumeStaffAssignment'; target: string }
+  | { kind: 'revokeStaffAssignment'; target: string; reason?: string }
+  | { kind: 'reappointStaff'; target: string; permissions: StaffPermissions }
+  | { kind: 'updateStaffPermissions'; target: string; permissions: Partial<StaffPermissions> }
+  | { kind: 'archiveCommunity' | 'restoreCommunity' }
+export type ReviewAccountCommand = { kind: 'reviewAccount'; target: string }
+export type ListEntryRequestsCommand = { kind: 'listEntryRequests'; after?: string }
+export type StaffCommand = StaffLifecycleCommand | ReviewAccountCommand | ListEntryRequestsCommand
+export type AccountReview = { standing: 'pending' | 'approved' | 'suspended' | 'inactive'; revision: string }
+export type EntryRequest = {
+  id: string; kind: 'join' | 'reactivation'; user_id: string; requested_at: string; revision: string;
+  standing: AccountReview['standing']; first_approved_at: string | null; has_disciplinary_restriction: boolean; display_name: string | null
+}
+export type EntryRequestPage = { rows: EntryRequest[]; next: string | null }
 export type CommandResult = { outcome: string; tenantId: string; revision?: string; requestId?: string }

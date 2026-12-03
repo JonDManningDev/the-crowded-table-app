@@ -72,7 +72,7 @@ try {
   const slug=(await admin.query('select slug from public.tenants where id=$1',[tenant])).rows[0].slug
   const otherSlug=(await admin.query('select slug from public.tenants where id=$1',[otherTenant])).rows[0].slug
   const path='/api/communities/'+tenant
-  const cmd=(actor,body,status=200)=>http(actor,path+'/commands','POST',body,status)
+  const cmd=(actor,body,status=200)=>http(actor,path+'/staff/commands','POST',body,status)
   const directory=(actor,query='',status=200)=>http(actor,path+'/directory'+query,'GET',undefined,status)
   const accounts=(actor,query='',status=200)=>http(actor,path+'/accounts'+query,'GET',undefined,status)
   const facts=(actor,target,status=200)=>http(actor,path+'/accounts/'+target,'GET',undefined,status)
@@ -83,12 +83,12 @@ try {
   await http(pending, path + '/accounts/me/entry-request', 'POST', join)
   await config({auto_approve_users:true})
   for(const actor of [manager,member,suspended,inactive,paused,revoked,missing]) await http(actor, path + '/accounts/me/entry-request', 'POST', join)
-  for(const actor of [manager,paused,revoked]) await cmd(owner,{kind:'grant',target:actor.id})
-  await cmd(owner,{kind:'permissions',target:manager.id,permissions:{can_grant_staff:true,can_discipline_users:true}})
-  await cmd(owner,{kind:'suspend',target:suspended.id,revision:(await http(owner,path+'/accounts/'+suspended.id+'/review')).revision,reason:'Private disciplinary reason'})
+  for(const actor of [manager,paused,revoked]) await cmd(owner,{kind:'grantStaffAssignment',target:actor.id})
+  await cmd(owner,{kind:'updateStaffPermissions',target:manager.id,permissions:{can_grant_staff:true,can_discipline_users:true}})
+  await cmd(owner,{kind:'suspendAccount',target:suspended.id,revision:(await http(owner,path + '/staff/commands', 'POST', { kind: 'reviewAccount', target: suspended.id })).revision,reason:'Private disciplinary reason'})
   await http(inactive, path + '/accounts/me/deactivate', 'POST', undefined, 200)
   await http(paused, path + '/accounts/me/deactivate', 'POST', undefined, 200);await http(paused, path + '/accounts/me/reactivate', 'POST', undefined, 200)
-  await cmd(owner,{kind:'revoke',target:revoked.id})
+  await cmd(owner,{kind:'revokeStaffAssignment',target:revoked.id})
   await admin.query('delete from public.community_account_profiles where tenant_id=$1 and user_id=$2',[tenant,missing.id])
   const factKeys=['tenant_id','user_id','standing','first_approved_at','has_disciplinary_restriction','created_at','updated_at','created_by','updated_by'].sort()
   const profileKeys=['display_name']
@@ -315,7 +315,7 @@ try {
     assert.deepEqual((await sql`select user_id from public.community_accounts where tenant_id=${tenant}`.execute(tx)).rows,[])
     assert.deepEqual((await sql`select user_id from public.community_account_profiles where tenant_id=${tenant}`.execute(tx)).rows,[])
   })
-  await cmd(owner,{kind:'archive',archived:false})
+  await cmd(owner,{kind: 'restoreCommunity'})
 
   // Hold the selected landing before delivery while a real archive command commits.
   const selected=Promise.withResolvers(), deliver=Promise.withResolvers()
@@ -327,7 +327,7 @@ try {
   const inFlightLanding=landing()
   try {
     await Promise.race([selected.promise,inFlightLanding.then(()=>assert.fail('Landing ended before the result barrier'))])
-    await cmd(owner,{kind:'archive',archived:true})
+    await cmd(owner,{kind: 'archiveCommunity'})
     assert.equal((await landing(404)).code,'missing')
   } finally {
     pauseLandingResult=undefined
@@ -335,7 +335,7 @@ try {
     await inFlightLanding
   }
   assert.deepEqual(await inFlightLanding,publishedLanding)
-  await cmd(owner,{kind:'archive',archived:false})
+  await cmd(owner,{kind: 'restoreCommunity'})
 
   // Hold a selected read before delivery while a real write commits.
   async function changeBeforeReadDelivery(read, change, match) {
@@ -365,10 +365,10 @@ try {
   ]) {
     const visible = await read()
     assert.deepEqual(await changeBeforeReadDelivery(read, async ()=>{
-      await cmd(owner,{kind:'archive',archived:true})
+      await cmd(owner,{kind: 'archiveCommunity'})
       assert.equal((await afterArchive()).code,'missing')
     }, match), visible)
-    await cmd(owner,{kind:'archive',archived:false})
+    await cmd(owner,{kind: 'restoreCommunity'})
   }
   assert.deepEqual(await changeBeforeReadDelivery(continuingPublicDirectory, async ()=>{
     await config({allow_public_directory_visibility:false})
@@ -418,14 +418,14 @@ try {
     ()=>admin.query("update public.tenants set operational_status='archived' where id=$1",[tenant]),
     continueOwnerList),ownerNext)
   assert.deepEqual(await continueOwnerList(),ownerNext)
-  await cmd(owner,{kind:'archive',archived:false})
+  await cmd(owner,{kind: 'restoreCommunity'})
   assert.deepEqual(await changeBeforeReadDelivery(continueOwnerList, async ()=>{
-    await cmd(owner,{kind:'archive',archived:true})
+    await cmd(owner,{kind: 'archiveCommunity'})
     assert.deepEqual(await continueOwnerList(),ownerNext)
   }, row=>row?.tenant_id===tenant),ownerNext)
   assert.equal((await accounts(manager,'?cursor='+ownerCursor,404)).code,'missing')
   assert.equal((await accounts(manager,'?cursor=invalid',404)).code,'missing')
-  await cmd(owner,{kind:'archive',archived:false})
+  await cmd(owner,{kind: 'restoreCommunity'})
   await admin.query("update auth.users set banned_until=now()+interval '1 hour' where id=$1",[owner.id])
   assert.equal((await accounts(owner,'?cursor='+ownerCursor,403)).code,'ineligible')
   assert.equal((await accounts(owner,'?cursor=invalid',403)).code,'ineligible')

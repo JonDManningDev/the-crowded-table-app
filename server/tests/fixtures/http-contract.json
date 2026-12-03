@@ -55,36 +55,6 @@
         400,
         401,
         403,
-        404,
-        409
-      ],
-      "method": "GET",
-      "path": "/api/communities/:tenantId/accounts/:target/review",
-      "schemaRef": "GET /api/communities/:tenantId/accounts/:target/review"
-    },
-    {
-      "authentication": "required-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403,
-        404,
-        409
-      ],
-      "method": "HEAD",
-      "path": "/api/communities/:tenantId/accounts/:target/review",
-      "schemaRef": "GET /api/communities/:tenantId/accounts/:target/review"
-    },
-    {
-      "authentication": "required-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403,
         404
       ],
       "method": "GET",
@@ -316,51 +286,6 @@
       "method": "POST",
       "path": "/api/communities/:tenantId/accounts/me/reactivate",
       "schemaRef": "POST /api/communities/:tenantId/accounts/me/reactivate"
-    },
-    {
-      "authentication": "required-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403,
-        404,
-        409
-      ],
-      "method": "GET",
-      "path": "/api/communities/:tenantId/activation-requests",
-      "schemaRef": "GET /api/communities/:tenantId/activation-requests"
-    },
-    {
-      "authentication": "required-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403,
-        404,
-        409
-      ],
-      "method": "HEAD",
-      "path": "/api/communities/:tenantId/activation-requests",
-      "schemaRef": "GET /api/communities/:tenantId/activation-requests"
-    },
-    {
-      "authentication": "required-onRequest",
-      "bodyLimit": 32768,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403,
-        404,
-        409
-      ],
-      "method": "POST",
-      "path": "/api/communities/:tenantId/commands",
-      "schemaRef": "POST /api/communities/:tenantId/commands"
     },
     {
       "authentication": "required-onRequest",
@@ -669,6 +594,21 @@
       "method": "HEAD",
       "path": "/api/communities/:tenantId/staff/:userId",
       "schemaRef": "GET /api/communities/:tenantId/staff/:userId"
+    },
+    {
+      "authentication": "required-onRequest",
+      "bodyLimit": 32768,
+      "declaredResponseStatuses": [
+        200,
+        400,
+        401,
+        403,
+        404,
+        409
+      ],
+      "method": "POST",
+      "path": "/api/communities/:tenantId/staff/commands",
+      "schemaRef": "POST /api/communities/:tenantId/staff/commands"
     },
     {
       "authentication": "optional-onRequest",
@@ -1591,144 +1531,6 @@
         }
       }
     },
-    "GET /api/communities/:tenantId/accounts/:target/review": {
-      "params": {
-        "additionalProperties": false,
-        "properties": {
-          "target": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "tenantId": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "tenantId",
-          "target"
-        ],
-        "type": "object"
-      },
-      "querystring": {
-        "additionalProperties": false,
-        "properties": {},
-        "required": [],
-        "type": "object"
-      },
-      "response": {
-        "200": {
-          "additionalProperties": false,
-          "properties": {
-            "request_id": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "revision": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "standing": {
-              "enum": [
-                "pending",
-                "approved",
-                "suspended",
-                "inactive"
-              ],
-              "type": "string"
-            }
-          },
-          "required": [
-            "standing",
-            "revision",
-            "request_id"
-          ],
-          "type": "object"
-        },
-        "400": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "401": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "403": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "404": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "409": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        }
-      }
-    },
     "GET /api/communities/:tenantId/accounts/:userId": {
       "params": {
         "additionalProperties": false,
@@ -2401,206 +2203,6 @@
           "type": "object"
         },
         "404": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        }
-      }
-    },
-    "GET /api/communities/:tenantId/activation-requests": {
-      "params": {
-        "additionalProperties": false,
-        "properties": {
-          "tenantId": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "tenantId"
-        ],
-        "type": "object"
-      },
-      "querystring": {
-        "additionalProperties": false,
-        "properties": {
-          "after": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [],
-        "type": "object"
-      },
-      "response": {
-        "200": {
-          "additionalProperties": false,
-          "properties": {
-            "next": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "rows": {
-              "items": {
-                "additionalProperties": false,
-                "properties": {
-                  "display_name": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "first_approved_at": {
-                    "anyOf": [
-                      {
-                        "format": "date-time",
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "has_disciplinary_restriction": {
-                    "type": "boolean"
-                  },
-                  "id": {
-                    "format": "uuid",
-                    "type": "string"
-                  },
-                  "kind": {
-                    "enum": [
-                      "join",
-                      "reactivation"
-                    ],
-                    "type": "string"
-                  },
-                  "requested_at": {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "revision": {
-                    "format": "uuid",
-                    "type": "string"
-                  },
-                  "standing": {
-                    "enum": [
-                      "pending",
-                      "approved",
-                      "suspended",
-                      "inactive"
-                    ],
-                    "type": "string"
-                  },
-                  "user_id": {
-                    "format": "uuid",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id",
-                  "kind",
-                  "user_id",
-                  "requested_at",
-                  "revision",
-                  "standing",
-                  "first_approved_at",
-                  "has_disciplinary_restriction",
-                  "display_name"
-                ],
-                "type": "object"
-              },
-              "type": "array"
-            }
-          },
-          "required": [
-            "rows",
-            "next"
-          ],
-          "type": "object"
-        },
-        "400": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "401": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "403": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "404": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "409": {
           "properties": {
             "code": {
               "type": "string"
@@ -6895,14 +6497,14 @@
         }
       }
     },
-    "POST /api/communities/:tenantId/commands": {
+    "POST /api/communities/:tenantId/staff/commands": {
       "body": {
         "anyOf": [
           {
             "additionalProperties": false,
             "properties": {
               "kind": {
-                "const": "approve",
+                "const": "approveJoinRequest",
                 "type": "string"
               },
               "requestId": {
@@ -6925,7 +6527,7 @@
             "additionalProperties": false,
             "properties": {
               "kind": {
-                "const": "suspend",
+                "const": "suspendAccount",
                 "type": "string"
               },
               "reason": {
@@ -6953,7 +6555,7 @@
             "additionalProperties": false,
             "properties": {
               "kind": {
-                "const": "remove",
+                "const": "removeUserFromCommunity",
                 "type": "string"
               },
               "reason": {
@@ -6981,7 +6583,7 @@
             "additionalProperties": false,
             "properties": {
               "kind": {
-                "const": "clear",
+                "const": "clearAccountRestriction",
                 "type": "string"
               },
               "reason": {
@@ -7009,7 +6611,7 @@
             "additionalProperties": false,
             "properties": {
               "kind": {
-                "const": "grant",
+                "const": "grantStaffAssignment",
                 "type": "string"
               },
               "target": {
@@ -7027,7 +6629,7 @@
             "additionalProperties": false,
             "properties": {
               "kind": {
-                "const": "resume",
+                "const": "resumeStaffAssignment",
                 "type": "string"
               },
               "target": {
@@ -7045,7 +6647,7 @@
             "additionalProperties": false,
             "properties": {
               "kind": {
-                "const": "revoke",
+                "const": "revokeStaffAssignment",
                 "type": "string"
               },
               "reason": {
@@ -7068,7 +6670,7 @@
             "additionalProperties": false,
             "properties": {
               "kind": {
-                "const": "reappoint",
+                "const": "reappointStaff",
                 "type": "string"
               },
               "permissions": {
@@ -7147,7 +6749,7 @@
             "additionalProperties": false,
             "properties": {
               "kind": {
-                "const": "permissions",
+                "const": "updateStaffPermissions",
                 "type": "string"
               },
               "permissions": {
@@ -7212,17 +6814,61 @@
           {
             "additionalProperties": false,
             "properties": {
-              "archived": {
-                "type": "boolean"
+              "kind": {
+                "const": "archiveCommunity",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "restoreCommunity",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "after": {
+                "format": "uuid",
+                "type": "string"
               },
               "kind": {
-                "const": "archive",
+                "const": "listEntryRequests",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "reviewAccount",
+                "type": "string"
+              },
+              "target": {
+                "format": "uuid",
                 "type": "string"
               }
             },
             "required": [
               "kind",
-              "archived"
+              "target"
             ],
             "type": "object"
           }
@@ -7249,29 +6895,153 @@
       },
       "response": {
         "200": {
-          "additionalProperties": false,
-          "properties": {
-            "outcome": {
-              "type": "string"
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "outcome": {
+                  "type": "string"
+                },
+                "requestId": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "revision": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "tenantId": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "outcome",
+                "tenantId"
+              ],
+              "type": "object"
             },
-            "requestId": {
-              "format": "uuid",
-              "type": "string"
+            {
+              "additionalProperties": false,
+              "properties": {
+                "next": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "rows": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "display_name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "first_approved_at": {
+                        "anyOf": [
+                          {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "has_disciplinary_restriction": {
+                        "type": "boolean"
+                      },
+                      "id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "kind": {
+                        "enum": [
+                          "join",
+                          "reactivation"
+                        ],
+                        "type": "string"
+                      },
+                      "requested_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "revision": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "standing": {
+                        "enum": [
+                          "pending",
+                          "approved",
+                          "suspended",
+                          "inactive"
+                        ],
+                        "type": "string"
+                      },
+                      "user_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "user_id",
+                      "requested_at",
+                      "revision",
+                      "standing",
+                      "first_approved_at",
+                      "has_disciplinary_restriction",
+                      "display_name"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "rows",
+                "next"
+              ],
+              "type": "object"
             },
-            "revision": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "tenantId": {
-              "format": "uuid",
-              "type": "string"
+            {
+              "additionalProperties": false,
+              "properties": {
+                "revision": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "standing": {
+                  "enum": [
+                    "pending",
+                    "approved",
+                    "suspended",
+                    "inactive"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "standing",
+                "revision"
+              ],
+              "type": "object"
             }
-          },
-          "required": [
-            "outcome",
-            "tenantId"
-          ],
-          "type": "object"
+          ]
         },
         "400": {
           "properties": {

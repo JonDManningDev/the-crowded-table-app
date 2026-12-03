@@ -45,32 +45,51 @@ export const communityRoutes: FastifyPluginAsyncTypebox<{ service: ProtectedComm
     if (request.body !== undefined) throw new ApplicationError(400, 'invalid_request')
     return service.withdrawCommunityEntryRequest(getAuthenticatedContext(request), request.params.tenantId, request.query.requestId)
   })
-  routes.post("/api/communities/:tenantId/commands", { bodyLimit: 32768, schema: schemas.executeCommandSchema }, async request => {
+  routes.post("/api/communities/:tenantId/staff/commands", { bodyLimit: 32768, schema: schemas.executeStaffCommandSchema }, async (request, reply) => {
     const context = getAuthenticatedContext(request)
     const { tenantId } = request.params
     const command = request.body
-    switch (command.kind) {
-      case 'approve':
-        return service.approveJoinCommunityRequest(context, tenantId, command.requestId, command.revision)
-      case 'suspend':
-        return service.suspendCommunityAccount(context, tenantId, { target: command.target, revision: command.revision, reason: command.reason })
-      case 'remove':
-        return service.removeUserFromCommunity(context, tenantId, { target: command.target, revision: command.revision, reason: command.reason })
-      case 'clear':
-        return service.clearCommunityAccountRestriction(context, tenantId, { target: command.target, revision: command.revision, reason: command.reason })
-      case 'grant':
-        return service.grantCommunityStaffAssignment(context, tenantId, command.target)
-      case 'resume':
-        return service.resumeCommunityStaffAssignment(context, tenantId, command.target)
-      case 'revoke':
-        return service.revokeCommunityStaffAssignment(context, tenantId, command.target, command.reason)
-      case 'reappoint':
-        return service.reappointCommunityStaff(context, tenantId, command.target, command.permissions)
-      case 'permissions':
-        return service.changeCommunityStaffPermissions(context, tenantId, command.target, command.permissions)
-      case 'archive':
-        return command.archived ? service.archiveCommunity(context, tenantId) : service.restoreCommunity(context, tenantId)
-    }
+    const result = await (async () => {
+      switch (command.kind) {
+        case 'approveJoinRequest':
+          return service.approveJoinCommunityRequest(context, tenantId, command.requestId, command.revision)
+        case 'suspendAccount':
+          return service.suspendCommunityAccount(context, tenantId, { target: command.target, revision: command.revision, reason: command.reason })
+        case 'removeUserFromCommunity':
+          return service.removeUserFromCommunity(context, tenantId, { target: command.target, revision: command.revision, reason: command.reason })
+        case 'clearAccountRestriction':
+          return service.clearCommunityAccountRestriction(context, tenantId, { target: command.target, revision: command.revision, reason: command.reason })
+        case 'grantStaffAssignment':
+          return service.grantCommunityStaffAssignment(context, tenantId, command.target)
+        case 'resumeStaffAssignment':
+          return service.resumeCommunityStaffAssignment(context, tenantId, command.target)
+        case 'revokeStaffAssignment':
+          return service.revokeCommunityStaffAssignment(context, tenantId, command.target, command.reason)
+        case 'reappointStaff':
+          return service.reappointCommunityStaff(context, tenantId, command.target, command.permissions)
+        case 'updateStaffPermissions':
+          return service.changeCommunityStaffPermissions(context, tenantId, command.target, command.permissions)
+        case 'archiveCommunity':
+          return service.archiveCommunity(context, tenantId)
+        case 'restoreCommunity':
+          return service.restoreCommunity(context, tenantId)
+        case 'listEntryRequests':
+          return service.pendingRequests(context, { tenantId }, { after: command.after })
+        case 'reviewAccount': {
+          try {
+            const reviewed = await service.reviewAccount(context, { tenantId, target: command.target })
+            if (reviewed.status !== undefined) throw new ApplicationError(reviewed.status, 'unavailable')
+            return reviewed.row
+          } catch (error) {
+            if (error instanceof IneligibleActorError) throw new ApplicationError(403, 'unavailable')
+            throw error
+          }
+        }
+      }
+    })()
+    // The operation, not possibly overlapping result shapes, selects the success serializer.
+    const serialized = reply.serializeInput(result, schemas.staffCommandResponses[command.kind] as unknown as Record<string, unknown>)
+    return reply.serializer(() => serialized).send(result)
   })
 
   // Requests and reviews
@@ -79,21 +98,8 @@ export const communityRoutes: FastifyPluginAsyncTypebox<{ service: ProtectedComm
     if ('status' in result) return reply.code(result.status).send({ code: 'missing', requestId: request.id })
     return result
   })
-  routes.get("/api/communities/:tenantId/accounts/:target/review", { schema: schemas.reviewAccountSchema }, async (request, reply) => {
-    try {
-      const result = await service.reviewAccount(getAuthenticatedContext(request), request.params)
-      if (result.status !== undefined) return reply.code(result.status).send({ code: 'unavailable', requestId: request.id })
-      return result.row
-    } catch (error) {
-      if (error instanceof IneligibleActorError) return reply.code(403).send({ code: 'unavailable', requestId: request.id })
-      throw error
-    }
-  })
   routes.get("/api/communities/:tenantId/staff-candidates", { schema: schemas.staffCandidatesSchema }, async request => {
     return await service.staffCandidates(getAuthenticatedContext(request), request.params, request.query)
-  })
-  routes.get("/api/communities/:tenantId/activation-requests", { schema: schemas.pendingActivationRequestsSchema }, async request => {
-    return await service.pendingRequests(getAuthenticatedContext(request), request.params, request.query)
   })
 
   // Profiles and preferences

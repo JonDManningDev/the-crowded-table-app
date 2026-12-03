@@ -729,14 +729,11 @@ function reviewAccount(db: AppDatabase, requestContext: AuthenticatedContext, pa
   return withEligibleActorTransaction(db, requestContext, async tx => {
     const row = await tx.withSchema('public').selectFrom('community_accounts as c')
       .innerJoin('tenants as t', 't.id', 'c.tenant_id')
-      .leftJoin('app_private.community_account_requests as r', join => join
-        .onRef('r.tenant_id', '=', 'c.tenant_id').onRef('r.user_id', '=', 'c.user_id'))
       .select(['c.standing', 'c.revision'])
-      .select(eb => eb.case().when('c.user_id', '=', actor).then(eb.ref('r.id')).end().as('request_id'))
       .where('c.tenant_id', '=', tenantId).where('c.user_id', '=', target).where('t.operational_status', '=', 'active')
-      .where(eb => eb.or([eb('c.user_id', '=', actor), eb.exists(eb.selectFrom('tenant_staff_assignments as s').select('s.user_id')
+      .where(eb => eb.exists(eb.selectFrom('tenant_staff_assignments as s').select('s.user_id')
         .whereRef('s.tenant_id', '=', 'c.tenant_id').where('s.user_id', '=', actor)
-        .where('s.status', '=', 'active').where('s.can_discipline_users', '=', true))]))
+        .where('s.status', '=', 'active').where('s.can_discipline_users', '=', true)))
       .$narrowType<Pick<AccountReview, 'standing'>>().executeTakeFirst()
     return row ? { row } : { status: 404 as const }
   })

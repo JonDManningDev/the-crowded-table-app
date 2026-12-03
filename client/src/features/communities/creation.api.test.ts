@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createCommunity, readCommunityCreationOptions } from './api'
+import { sendStaffCommand } from './command-client'
 import { validateCommunityCreation } from './creation'
 import type { CommunityCreationDraft } from './types'
 
@@ -73,4 +74,29 @@ it('retains local validation bounds without pretending to validate recognized ti
   expect(validateCommunityCreation({ ...draft(), city: 'x'.repeat(121) })).toContain('120 characters')
   expect(validateCommunityCreation({ ...draft(), timezone: ' ' })).toContain('time zone')
   expect(validateCommunityCreation({ ...draft(), name: 'x'.repeat(120), city: 'x'.repeat(120), timezone: 'ServerValidatesThis' })).toBeNull()
+})
+
+it('uses the staff route for each distinct command result', async () => {
+  const review = { standing: 'pending', revision: 'revision' } as const
+  send.mockResolvedValueOnce(Response.json(review))
+  const result = await sendStaffCommand('viewer', 'tenant/id', { kind: 'reviewAccount', target: 'member' })
+  expect(result.revision).toBe('revision')
+  expect(result).toEqual(review)
+  const page = { rows: [], next: null }
+  send.mockResolvedValueOnce(Response.json(page))
+  expect(await sendStaffCommand('viewer', 'tenant/id', { kind: 'listEntryRequests', after: 'request' })).toEqual(page)
+  const lifecycle = { outcome: 'archived', tenantId: 'tenant/id' }
+  send.mockResolvedValueOnce(Response.json(lifecycle))
+  expect(await sendStaffCommand('viewer', 'tenant/id', { kind: 'archiveCommunity' })).toEqual(lifecycle)
+  expect(send.mock.calls.map(([url, init]) => [url, init.method, init.headers.Authorization, JSON.parse(init.body)])).toEqual([
+    ['/api/communities/tenant%2Fid/staff/commands', 'POST', 'Bearer fixture', { kind: 'reviewAccount', target: 'member' }],
+    ['/api/communities/tenant%2Fid/staff/commands', 'POST', 'Bearer fixture', { kind: 'listEntryRequests', after: 'request' }],
+    ['/api/communities/tenant%2Fid/staff/commands', 'POST', 'Bearer fixture', { kind: 'archiveCommunity' }],
+  ])
+})
+it('does not issue a staff command for a changed session and rejects mismatched response shapes', async () => {
+  await expect(sendStaffCommand('previous', 'tenant', { kind: 'restoreCommunity' })).rejects.toMatchObject({ code: 'ineligible' })
+  expect(send).not.toHaveBeenCalled()
+  send.mockResolvedValueOnce(Response.json({ outcome: 'saved', tenantId: 'tenant' }))
+  await expect(sendStaffCommand('viewer', 'tenant', { kind: 'reviewAccount', target: 'member' })).rejects.toThrow('Invalid command response')
 })

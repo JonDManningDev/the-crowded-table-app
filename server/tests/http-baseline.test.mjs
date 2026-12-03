@@ -29,16 +29,16 @@ function errorResponse(h, response, status, code, cache = 'private, no-store', h
   else assert.deepEqual(response.json(), { code, requestId })
 }
 
-test('registration contract: 45 operations, 28 automatic HEADs, complete schemas and effective limits', async t => {
+test('registration contract: 43 operations, 26 automatic HEADs, complete schemas and effective limits', async t => {
   const h = createHttpHarness(t)
   await h.app.ready()
   const actual = h.contract()
   assert.deepEqual(actual, baseline)
-  assert.equal(actual.routes.length, 73)
-  assert.equal(new Set(actual.routes.map(r => `${r.method} ${r.path}`)).size, 73)
+  assert.equal(actual.routes.length, 69)
+  assert.equal(new Set(actual.routes.map(r => `${r.method} ${r.path}`)).size, 69)
   assert.deepEqual(actual.routes.reduce((counts, r) => ({ ...counts, [r.method]: (counts[r.method] ?? 0) + 1 }), {}),
-    { GET: 28, HEAD: 28, POST: 5, PATCH: 5, PUT: 4, DELETE: 3 })
-  assert.equal(Object.keys(actual.schemas).length, 45)
+    { GET: 26, HEAD: 26, POST: 5, PATCH: 5, PUT: 4, DELETE: 3 })
+  assert.equal(Object.keys(actual.schemas).length, 43)
   assert.deepEqual(actual.root, { bodyLimit: 8192, requestIdHeader: false })
   assert.deepEqual(Object.entries(actual.schemas).filter(([, schema]) => schema === null).map(([key]) => key),
     ['GET /health/live', 'GET /health/ready'])
@@ -51,14 +51,14 @@ test('registration contract: 45 operations, 28 automatic HEADs, complete schemas
     ['DELETE', '/api/communities/:tenantId/accounts/me/entry-request', 32768],
     ['POST', '/api/communities/:tenantId/accounts/me/entry-request', 32768],
     ['POST', '/api/communities/:tenantId/accounts/me/reactivate', 32768],
-    ['POST', '/api/communities/:tenantId/commands', 32768],
+    ['POST', '/api/communities/:tenantId/staff/commands', 32768],
   ])
 })
 
 test('every protected operation and generated HEAD rejects absent/invalid identity before database execution', async t => {
   const h = createHttpHarness(t)
   const protectedRoutes = baseline.routes.filter(r => r.authentication === 'required-onRequest')
-  assert.equal(protectedRoutes.length, 63)
+  assert.equal(protectedRoutes.length, 59)
   for (const route of protectedRoutes) {
     for (const token of [undefined, 'Bearer invalid']) {
       const before = h.verifications.length
@@ -231,11 +231,11 @@ test('malformed JSON and byte limits preserve authentication precedence and comm
   const profileInsert = h.queries.find(query => query.sql.includes('insert into "public"."community_account_profiles"'))
   assert.deepEqual(profileInsert.parameters.slice(2), ['Test owner', null])
   h.eligible([{ operational_status: 'active' }], [{ role: 'owner', status: 'active' }])
-  const noOp = await h.app.inject({ method: 'POST', url: `${community}/commands`, headers,
-    payload: JSON.stringify({ kind: 'archive', archived: false }).padEnd(32768, ' ') })
+  const noOp = await h.app.inject({ method: 'POST', url: `${community}/staff/commands`, headers,
+    payload: JSON.stringify({ kind: 'restoreCommunity' }).padEnd(32768, ' ') })
   assert.equal(noOp.statusCode, 200)
   assert.deepEqual(noOp.json(), { outcome: 'already_applied', tenantId })
-  for (const url of ['/api/communities', `${community}/commands`]) {
+  for (const url of ['/api/communities', `${community}/staff/commands`]) {
     errorResponse(h, await h.app.inject({ method: 'POST', url, headers,
       payload: '{}'.padEnd(32769, ' ') }), 413, 'invalid_request')
   }
@@ -286,13 +286,12 @@ test('own profile and request preserve null versus missing; review retains unava
   assert.deepEqual(pending.json(), { request })
   h.eligible([])
   errorResponse(h, await h.app.inject({ url: `${community}/accounts/me/entry-request`, headers: authorization }), 404, 'missing')
+  const review = { method: 'POST', url: `${community}/staff/commands`, headers: authorization,
+    payload: { kind: 'reviewAccount', target: targetId } }
   h.eligible([])
-  errorResponse(h, await h.app.inject({ url: `${community}/accounts/${targetId}/review`, headers: authorization }), 404, 'unavailable')
-  for (const method of ['GET', 'HEAD']) {
-    h.queue([{ allowed: false }])
-    errorResponse(h, await h.app.inject({ method, url: `${community}/accounts/${targetId}/review`, headers: authorization }),
-      403, 'unavailable', 'private, no-store', method === 'HEAD')
-  }
+  errorResponse(h, await h.app.inject(review), 404, 'unavailable')
+  h.queue([{ allowed: false }])
+  errorResponse(h, await h.app.inject(review), 403, 'unavailable')
 })
 
 test('unauthorized history stays a successful empty page; authorized detail fields remain open', async t => {

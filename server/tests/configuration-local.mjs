@@ -85,7 +85,7 @@ try {
     await sql`select set_config('ct.tenant_id',${tenant},true)`.execute(tx)
     await sql`update public.tenants set name='  Noncanonical  ' where id=${tenant}`.execute(tx)
   }),error=>error.code==='23514')
-  const cmd=(actor,body,status=200)=>send(actor,path+'/commands',body,status)
+  const cmd=(actor,body,status=200)=>send(actor,path+'/staff/commands',body,status)
   const details=(actor,body,status=200)=>http(actor,path+'/details',body?'PATCH':'GET',body,status)
   const config=(actor,body,status=200)=>http(actor,path+'/settings',body?'PATCH':'GET',body,status)
   const copy=(actor,key,text,status=200)=>http(actor,path+'/copy'+(key?'/'+encodeURIComponent(key):''),key?(text===undefined?'DELETE':'PUT'):'GET',text===undefined?undefined:{text_value:text},status)
@@ -112,15 +112,16 @@ try {
   const join={ profile:{displayName:'Configuration fixture',bio:null}}
   const requested=await send(pending, path + '/accounts/me/entry-request', join)
   await config(owner,{auto_approve_users:true})
-  assert.equal((await send(pending,path+'/accounts/'+pending.id+'/review')).request_id,requested.requestId)
+  assert.equal((await send(pending, path + '/accounts/me/entry-request')).request.request_id, requested.requestId)
+  await cmd(pending, { kind: 'reviewAccount', target: pending.id }, 404)
   for(const actor of [settings,editor,member]) await send(actor, path + '/accounts/me/entry-request', join)
-  for(const actor of [settings,editor]) await cmd(owner,{kind:'grant',target:actor.id})
+  for(const actor of [settings,editor]) await cmd(owner,{kind:'grantStaffAssignment',target:actor.id})
   const noPermissions=await staffFacts(settings)
   assert.equal(noPermissions.assignment.role,'admin')
   assert.equal(noPermissions.assignment.status,'active')
   assert.deepEqual(noPermissions.assignment.permissions,Object.fromEntries(staffFlags.map(flag=>[flag,false])))
-  await cmd(owner,{kind:'permissions',target:settings.id,permissions:{can_manage_settings:true}})
-  await cmd(owner,{kind:'permissions',target:editor.id,permissions:{can_modify_content:true}})
+  await cmd(owner,{kind:'updateStaffPermissions',target:settings.id,permissions:{can_manage_settings:true}})
+  await cmd(owner,{kind:'updateStaffPermissions',target:editor.id,permissions:{can_modify_content:true}})
   // Exercise the shared policy loader with real runtime RLS. Missing
   // child rows must not remove a visible tenant or invent staff authority.
   async function staffFacts(actor, targetTenant=tenant) {
@@ -162,7 +163,7 @@ try {
   await details(settings,{name:'Not ownership'},403)
   await config(editor,{auto_approve_users:false},403)
   await copy(settings,'community.hero.heading','No content flag',403)
-  for(const actor of [settings,editor,member,pending,outsider]) await cmd(actor,{kind:'archive',archived:true},403)
+  for(const actor of [settings,editor,member,pending,outsider]) await cmd(actor,{kind: 'archiveCommunity'},403)
   await details(owner,{name:'Mixed forbidden patch',slug:'changed'},400)
   await config(settings,{pause_community_events:true,operational_status:'archived'},400)
   assert.equal((await details(owner)).name,'API fixture')
@@ -284,13 +285,13 @@ try {
     }
     assert.ok((await resolve('mutation { updatetenantsCollection(set:{name:"Bypass"},filter:{id:{eq:"'+tenant+'"}},atMost:1){affectedCount}}')).errors?.length)
   } finally { await admin.query('rollback') }
-  await cmd(owner,{kind:'suspend',target:member.id,revision:(await send(owner,path+'/accounts/'+member.id+'/review')).revision})
+  await cmd(owner,{kind:'suspendAccount',target:member.id,revision:(await send(owner,path + '/staff/commands', { kind: 'reviewAccount', target: member.id })).revision})
   for(const read of [details,config,copy]) assert.ok(await read(member))
   await send(editor, path + '/accounts/me/deactivate', undefined, 200, 'POST')
   await copy(editor,undefined,undefined,404)
   await send(editor, path + '/accounts/me/reactivate', undefined, 200, 'POST')
   await copy(editor,'community.hero.heading','Paused assignment',403)
-  await cmd(owner,{kind:'resume',target:editor.id})
+  await cmd(owner,{kind:'resumeStaffAssignment',target:editor.id})
   await admin.query("update auth.users set banned_until=now()+interval '1 hour' where id=$1",[editor.id])
   await copy(editor,'community.hero.heading','Banned',403)
   await admin.query('update auth.users set banned_until=null where id=$1',[editor.id])
@@ -315,7 +316,7 @@ try {
     ()=>admin.query("update public.tenant_staff_assignments set status='paused' where tenant_id=$1 and user_id=$2",[tenant,editor.id]),
     ()=>copy(editor,'community.hero.heading','Paused assignment race',403))
   assert.equal((await staffFacts(editor)).assignment.status,'paused')
-  await cmd(owner,{kind:'resume',target:editor.id})
+  await cmd(owner,{kind:'resumeStaffAssignment',target:editor.id})
   const priorMemberStanding=(await staffFacts(member)).account.standing
   const previousConfiguration = await readConfiguration(member)
   assert.ok(previousConfiguration[2].rows.length, 'snapshot captures persisted copy')
@@ -367,7 +368,7 @@ try {
       barrierTimeout = setTimeout(() => reject(new Error('Configuration did not reach the result barrier')), 3000)
     })
     await Promise.race([selected.promise,deadline,reader.then(()=>assert.fail('Configuration ended before the result barrier'))])
-    await cmd(owner,{kind:'archive',archived:true})
+    await cmd(owner,{kind: 'archiveCommunity'})
     assert.ok((await readConfiguration(member,404)).every(row=>row.code==='missing'))
   } finally {
     clearTimeout(barrierTimeout)
@@ -376,16 +377,16 @@ try {
     await reader
   }
   assert.deepEqual(await reader,previousConfiguration)
-  await cmd(owner,{kind:'archive',archived:false})
+  await cmd(owner,{kind: 'restoreCommunity'})
   await afterLockedChange(
     ()=>admin.query('update public.tenant_staff_assignments set can_modify_content=false where tenant_id=$1 and user_id=$2',[tenant,editor.id]),
     ()=>copy(editor,'community.hero.heading','Revoked content race',403))
-  await cmd(owner,{kind:'permissions',target:editor.id,permissions:{can_modify_content:true}})
+  await cmd(owner,{kind:'updateStaffPermissions',target:editor.id,permissions:{can_modify_content:true}})
   await afterLockedChange(
     ()=>admin.query('update public.tenant_staff_assignments set can_manage_settings=false where tenant_id=$1 and user_id=$2',[tenant,settings.id]),
     ()=>config(settings,{auto_approve_users:false},403))
   assert.equal((await config(owner)).auto_approve_users,true)
-  await cmd(owner,{kind:'permissions',target:settings.id,permissions:{can_manage_settings:true}})
+  await cmd(owner,{kind:'updateStaffPermissions',target:settings.id,permissions:{can_manage_settings:true}})
   await afterLockedChange(
     ()=>admin.query("update public.tenants set operational_status='archived' where id=$1",[tenant]),
     ()=>copy(editor,'community.hero.heading','Archived race',403))
@@ -405,21 +406,21 @@ try {
     assert.deepEqual((await sql`select tenant_id from public.tenant_settings where tenant_id=${tenant}`.execute(tx)).rows,[])
     assert.deepEqual((await sql`select tenant_id from public.tenant_website_content_overrides where tenant_id=${tenant}`.execute(tx)).rows,[])
   }, { initialTenantId: tenant })
-  await cmd(owner,{kind:'archive',archived:false})
+  await cmd(owner,{kind: 'restoreCommunity'})
   const beforeArchive=await count()
   const lifecycleEvents=async()=>(await admin.query(`select id,action,target_user_id,created_by,categories,details,reason,content_key
     from public.tenant_admin_actions where tenant_id=$1 and action in ('tenants.archive','tenants.restore') order by action`,[tenant])).rows
   const beforeLifecycle=new Set((await lifecycleEvents()).map(row=>row.id))
-  assert.equal((await cmd(owner,{kind:'archive',archived:true})).outcome,'archived')
-  assert.equal((await cmd(owner,{kind:'archive',archived:true})).outcome,'already_applied')
+  assert.equal((await cmd(owner,{kind: 'archiveCommunity'})).outcome,'archived')
+  assert.equal((await cmd(owner,{kind: 'archiveCommunity'})).outcome,'already_applied')
   for(const actor of [member,editor,settings,pending,outsider]) {
-    await cmd(actor,{kind:'archive',archived:false},403)
+    await cmd(actor,{kind: 'restoreCommunity'},403)
     await details(actor,{name:'Archived denial'},403)
     await config(actor,{auto_approve_users:true},403)
     await copy(actor,'community.hero.heading','Archived denial',403)
   }
-  assert.equal((await cmd(owner,{kind:'archive',archived:false})).outcome,'active')
-  assert.equal((await cmd(owner,{kind:'archive',archived:false})).outcome,'already_applied')
+  assert.equal((await cmd(owner,{kind: 'restoreCommunity'})).outcome,'active')
+  assert.equal((await cmd(owner,{kind: 'restoreCommunity'})).outcome,'already_applied')
   assert.equal(await count(),beforeArchive+2,'archive/restore no-ops preserve one event per change')
   assert.deepEqual((await lifecycleEvents()).filter(row=>!beforeLifecycle.has(row.id)).map(({id,...event})=>event),
     ['tenants.archive','tenants.restore'].map(action=>({action,target_user_id:null,created_by:owner.id,
@@ -436,7 +437,7 @@ try {
     await gate
   }, { initialTenantId: tenant })
   const holder=await Promise.race([started,write.then(()=>{throw Error('writer exited before barrier')})])
-  const revoke=cmd(owner,{kind:'permissions',target:settings.id,permissions:{can_manage_settings:false}})
+  const revoke=cmd(owner,{kind:'updateStaffPermissions',target:settings.id,permissions:{can_manage_settings:false}})
   revoke.catch(()=>{})
   try {
     const deadline=Date.now()+1800
@@ -480,15 +481,15 @@ try {
   }
   await committedBefore(
     holdConfigurationWork((tx, auditEvents) => configurationCopy(tx,owner.id,tenant,{key:'community.hero.heading',text:'Committed before archive'}, auditEvents)),
-    ()=>cmd(owner,{kind:'archive',archived:true}))
+    ()=>cmd(owner,{kind: 'archiveCommunity'}))
   assert.equal((await copy(owner)).rows.find(r=>r.content_key==='community.hero.heading').text_value,'Committed before archive')
-  await cmd(owner,{kind:'archive',archived:false})
+  await cmd(owner,{kind: 'restoreCommunity'})
   await committedBefore(
     holdCommunityCommandBeforeCommit({ endpoint: endpoint.href, verify, tenant, actor: owner,
-      path: '/commands', body: { kind: 'archive', archived: true }, expectedOutcome: 'archived', localDiagnostics: true }),
+      path: '/staff/commands', body: { kind: 'archiveCommunity' }, expectedOutcome: 'archived', localDiagnostics: true }),
     ()=>copy(editor,'community.hero.heading','Stale pre-archive authority',403))
   assert.equal((await copy(owner)).rows.find(r=>r.content_key==='community.hero.heading').text_value,'Committed before archive')
-  await cmd(owner,{kind:'archive',archived:false})
+  await cmd(owner,{kind: 'restoreCommunity'})
   // Two real runtime transactions upgrade the same SHARE lock. PostgreSQL
   // chooses a deadlock victim; the whole operation retries with fresh facts.
   const attempts=[0,0], operationIds=[randomUUID(),randomUUID()], pids=[]
