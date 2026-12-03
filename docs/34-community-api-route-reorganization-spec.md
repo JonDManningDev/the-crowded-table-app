@@ -1,6 +1,6 @@
 # Implement the API route reorganization — accepted 2026-12-03
 
-Status: implemented and locally verified in the six authorized checkpoints, with [integrated verification](12-implementation-status.md#complete-api-route-reorganization--issue-37). Deployment has not started. This specification supersedes the path/tag decisions in the November 20 specialized lifecycle commands decision, not its workflow, transaction or audit requirements. It covers the entire agreed route inventory in the root README, including User Accounts and the straightforward Communities path changes.
+Status: implemented and locally verified in the six authorized checkpoints, with [integrated verification](12-implementation-status.md#complete-api-route-reorganization--issue-37) and [integration closeout](12-implementation-status.md#api-route-reorganization--integration-closeout-2026-12-03). Parent #31 and all six children are closed. Deployment has not started. This specification supersedes the path/tag decisions in the November 20 specialized lifecycle commands decision, not its workflow, transaction or audit requirements. It covers the entire agreed route inventory in the root README, including User Accounts and the straightforward Communities path changes.
 
 ## Problem Statement
 

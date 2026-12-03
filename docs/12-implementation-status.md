@@ -1,5 +1,11 @@
 # Account and navigation implementation audit — 2026-10-16
 
+## API route reorganization — integration closeout 2026-12-03
+
+The entire accepted route specification is implemented on the local branch `implementation/api-route-reorganization`. The five implementation checkpoints (#36 `ae4b7ef`, #32 `5cb0908`, #33 `66bec5b`, #34 `1c08dba`, #35 `ec164b6`) and integrated verification (#37 `52378eb`) are independently committed; the final review corrections are in `c39a6a9`. Both complete verification gates pass at that code revision. Independent Standards and Spec review findings were corrected, and independent targeted rechecks report no remaining scoped findings. The verified inventory is 32 explicit routes, 20 automatic HEAD routes and 25 staff command kinds. No schema, migration, hosted execution or deployment was needed.
+
+Completion explanations were posted to each of #32–#37 and parent #31, then all seven issues were closed and their closed states and exact explanations read back. All seven temporary implementation/review worktrees and their fully merged local topic branches were removed after verifying ancestry, clean status, identical local environment copies and preservation of unique verification logs under ignored `server/test-results/api-route-reorganization/`. The integration checkout remains; no remote branch push or PR was requested.
+
 ## API route reorganization tickets — published 2026-12-03
 
 The user approved five independently verifiable implementation slices and one integrated verification checkpoint under [issue #31](https://github.com/JonDManningDev/the-crowded-table-app/issues/31). All six child issues are published and their exact bodies, open states, `ready-for-agent` labels, native parent links and native blocking edges have been verified.
