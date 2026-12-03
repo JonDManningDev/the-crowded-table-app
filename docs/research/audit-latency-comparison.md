@@ -1,5 +1,7 @@
 # Audit latency comparison — issue #27
 
+**Reproduction after the API route reorganization (2026-12-03):** Use the historical benchmark at `1bb8725` and its pinned baseline `4935def`, with the recorded schema and experiment sources. The workload below uses the pre-reorganization interface; "current code/migrations" means the measured revision, not the subsequent API. No measurements or experiment scripts have been changed.
+
 ## Scope and method
 
 The baseline is `4935def` with migrations through `20261118000100`. Candidate A uses the shared synchronous audit service and migration `20261130000100`. Candidate B uses the same feature logic and schema, with its audit batch destination replaced in a separate experimental source copy and a durable PostgreSQL outbox with two independently pooled processors. The worker role and relations exist only in disposable local replay databases. They are removed after each run. No experimental persistence interface is registered by the application's permanent runtime.

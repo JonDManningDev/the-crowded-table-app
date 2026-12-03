@@ -121,7 +121,7 @@ Supplying the authorization and service layers are typical TypeScript types from
 
 The Fastify API handles application data. Authentication itself (including registration, login and password recovery) is handled through Supabase Auth. All application API endpoints require a valid Supabase access token in the `Authorization: Bearer <token>` header, except for the three public community endpoints listed below and health checks. The public community endpoints accept an optional access token, but reject an invalid token if one is supplied. Health checks do not require authentication. Protected operations are subject to the relevant authorization rules, documented in the [intended access matrix](docs/16-intended-access-matrix.md).
 
-In local development, the API is available at `http://127.0.0.1:3001`, and Vite proxies requests under `/api` to that address. **The endpoint inventory below is the accepted route reorganization target.** Issue #36 implements the User Accounts namespace, community own profile/preferences namespace and collision-safe public standing-reference paths listed below. Issue #32 implements the own entry-request read and four self-service lifecycle mutations. Issue #33 replaces the old dispatcher and the two standalone entry-request queue and disciplinary-review reads with the staff command route. Thirteen command kinds are implemented; the remaining twelve and the separate own participant-permission read are tracked in [the implementation record](docs/12-implementation-status.md#api-route-reorganization-tickets--published-2026-12-03). See the [accepted community route design](docs/34-community-api-route-reorganization-spec.md) for the administrative command and self-service lifecycle changes. The current implementation has 43 explicitly registered HTTP operations and a corresponding automatic `HEAD` route for each of the 26 `GET` routes. For implemented path parameters, query parameters, JSON request bodies and response schemas, see the feature's route and TypeBox schema files:
+In local development, the API is available at `http://127.0.0.1:3001`, and Vite proxies requests under `/api` to that address. **The endpoint inventory below is implemented and locally verified.** The completed route reorganization has 32 explicitly registered HTTP operations (20 GET, five POST, three PUT, two PATCH and two DELETE) and an automatic `HEAD` route for each of the 20 `GET` routes. See the [accepted route design](docs/34-community-api-route-reorganization-spec.md) and [integrated verification record](docs/12-implementation-status.md#complete-api-route-reorganization--issue-37). Hosted deployment has not started. For path parameters, query parameters, JSON request bodies and response schemas, see the feature's route and TypeBox schema files:
 
 - Communities: [`routes.ts`](server/src/features/communities/routes.ts) and [`json-schema.ts`](server/src/features/communities/json-schema.ts).
 - User Accounts: [`routes.ts`](server/src/features/user-accounts/routes.ts) and [`json-schema.ts`](server/src/features/user-accounts/json-schema.ts).
@@ -141,7 +141,7 @@ Application errors use a JSON response containing `code` and `requestId`. In par
 - `POST /api/communities` — Create a new community.
 - `GET /api/communities/:tenantId/accounts/me/entry-request` — Retrieve the current user's community entry request.
 - `POST /api/communities/:tenantId/accounts/me/entry-request` — Initiate joining the community.
-- `DELETE /api/communities/:tenantId/accounts/me/entry-request` — Withdraw the current user's specified entry request.
+- `DELETE /api/communities/:tenantId/accounts/me/entry-request` — Withdraw the current user's specified entry request using the required UUID `requestId` query parameter.
 - `POST /api/communities/:tenantId/accounts/me/deactivate` — Deactivate the current user's community account.
 - `POST /api/communities/:tenantId/accounts/me/reactivate` — Reactivate the current user's community account or request return when restricted.
 
@@ -153,7 +153,7 @@ Application errors use a JSON response containing `code` and `requestId`. In par
   - Participant permissions: `listParticipantPermissions`, `readParticipantPermissions`, `updateParticipantPermissions`.
   - Community administration: `updateDetails`, `updateSettings`, `saveCopy`, `deleteCopy`, `archiveCommunity`, `restoreCommunity`, `audit`.
 
-Nineteen kinds are implemented: all of the listed staff management and participant permission kinds, the community account management kinds except `listAccounts`, and `archiveCommunity` and `restoreCommunity`. The remaining six kinds are planned, with their existing administrative paths retained until the applicable checkpoint. Each of the 25 intended command kinds has its own required fields, return contract and staff or owner authorization requirements. See the [route reorganization specification](docs/34-community-api-route-reorganization-spec.md) for the mapping and authority boundaries.
+All 25 command kinds are implemented. Each has its own required fields, return contract and staff or owner authorization requirements. See the [route reorganization specification](docs/34-community-api-route-reorganization-spec.md) for the mapping and authority boundaries.
 
 #### Profiles and Preferences
 
@@ -278,5 +278,7 @@ For focused verification:
 - `npm run test:standards -w server` — Server coding and architectural standards tests.
 - `npm run test:local -w server` — Local API integration tests (requires the configured local stack).
 - `npm run verify:types` — Verify checked-in generated database types against the local schema. Use `npm run regen:types` after intentional schema changes.
+
+The retained auth-optimization, tenant-setup and audit-latency comparison scripts are historical experiments, not current-interface regression clients. Reproduce their measurements from the paired source revisions and schema/workload manifests recorded in the [auth optimization](docs/research/auth-transaction-optimization.md), [tenant setup](docs/research/tenant-setup-benchmark-plan.md) and [audit latency](docs/research/audit-latency-comparison.md) records; do not run their historical HTTP workloads against the reorganized API or reinterpret their recorded evidence.
 
 Passing CI does not replace real-database, migration replay/upgrade, authorization, concurrency or browser checks required by an implementation specification. See the [implementation status](docs/12-implementation-status.md) for recorded verification results, the [Supabase README](supabase/README.md#local-development) for database tooling, and the [Windows verification guide](docs/agents/windows-verification.md) for PowerShell and sandbox troubleshooting.

@@ -1,10 +1,10 @@
 # Implement the API route reorganization — accepted 2026-12-03
 
-Status: complete route and product-authority design and verification seams accepted; implementation proceeds by separately authorized ticket; [issue #36 checkpoint](12-implementation-status.md#remaining-api-route-paths--issue-36) records the remaining path changes and [issue #32 checkpoint](12-implementation-status.md#self-service-community-lifecycle-routes--issue-32) records the self-service lifecycle routes. Deployment has not started. This specification supersedes the path/tag decisions in the November 20 specialized lifecycle commands decision, not its workflow, transaction or audit requirements. It covers the entire agreed route inventory in the root README, including User Accounts and the straightforward Communities path changes.
+Status: implemented and locally verified in the six authorized checkpoints, with [integrated verification](12-implementation-status.md#complete-api-route-reorganization--issue-37). Deployment has not started. This specification supersedes the path/tag decisions in the November 20 specialized lifecycle commands decision, not its workflow, transaction or audit requirements. It covers the entire agreed route inventory in the root README, including User Accounts and the straightforward Communities path changes.
 
 ## Problem Statement
 
-The present HTTP interface combines ordinary self-service lifecycle requests with administrative commands and scatters other permission-controlled operations across standalone routes. Several short command discriminators become ambiguous as the administrative interface grows. Other application routes lack consistent feature and own-account namespaces. The developer wants a predictable interface that reflects the actual authority of each operation and preserves the application's accepted domain rules rather than reorganizing business logic merely to match HTTP paths.
+Before this reorganization, the HTTP interface combined ordinary self-service lifecycle requests with administrative commands and scattered other permission-controlled operations across standalone routes. Several short command discriminators became ambiguous as the administrative interface grew. Other application routes lacked consistent feature and own-account namespaces. The developer wants a predictable interface that reflects the actual authority of each operation and preserves the application's accepted domain rules rather than reorganizing business logic merely to match HTTP paths.
 
 ## Solution
 
@@ -159,4 +159,4 @@ The user confirmed these existing verification seams. Prefer behavior through th
 
 ## Further Notes
 
-The reviewed existing HTTP baseline remains the record of the current implementation until the authorized migration. The accepted product access matrix and specialized community workflow decisions remain authoritative except where this specification explicitly revises them. This issue specifies future implementation, not an authorization to deploy or change database state during ticket publication.
+The reviewed HTTP baseline at each checkpoint records its corresponding implementation. The final integrated baseline reflects the accepted changes and remains the current verification input. The accepted product access matrix and specialized community workflow decisions remain authoritative except where this specification explicitly revises them. Ticket publication specified future implementation only. The subsequently authorized implementation and integrated local verification are recorded in document 12; deployment and hosted execution remain separately authorized.
