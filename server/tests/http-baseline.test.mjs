@@ -29,16 +29,16 @@ function errorResponse(h, response, status, code, cache = 'private, no-store', h
   else assert.deepEqual(response.json(), { code, requestId })
 }
 
-test('registration contract: 41 operations, 28 automatic HEADs, complete schemas and effective limits', async t => {
+test('registration contract: 45 operations, 28 automatic HEADs, complete schemas and effective limits', async t => {
   const h = createHttpHarness(t)
   await h.app.ready()
   const actual = h.contract()
   assert.deepEqual(actual, baseline)
-  assert.equal(actual.routes.length, 69)
-  assert.equal(new Set(actual.routes.map(r => `${r.method} ${r.path}`)).size, 69)
+  assert.equal(actual.routes.length, 73)
+  assert.equal(new Set(actual.routes.map(r => `${r.method} ${r.path}`)).size, 73)
   assert.deepEqual(actual.routes.reduce((counts, r) => ({ ...counts, [r.method]: (counts[r.method] ?? 0) + 1 }), {}),
-    { GET: 28, HEAD: 28, POST: 2, PATCH: 5, PUT: 4, DELETE: 2 })
-  assert.equal(Object.keys(actual.schemas).length, 41)
+    { GET: 28, HEAD: 28, POST: 5, PATCH: 5, PUT: 4, DELETE: 3 })
+  assert.equal(Object.keys(actual.schemas).length, 45)
   assert.deepEqual(actual.root, { bodyLimit: 8192, requestIdHeader: false })
   assert.deepEqual(Object.entries(actual.schemas).filter(([, schema]) => schema === null).map(([key]) => key),
     ['GET /health/live', 'GET /health/ready'])
@@ -46,14 +46,19 @@ test('registration contract: 41 operations, 28 automatic HEADs, complete schemas
     assert.deepEqual(actual.routes.find(r => r.path === route.path && r.method === 'HEAD'), { ...route, method: 'HEAD' })
   }
   assert.deepEqual(actual.routes.filter(r => r.bodyLimit !== 8192).map(r => [r.method, r.path, r.bodyLimit]), [
-    ['POST', '/api/communities', 32768], ['POST', '/api/communities/:tenantId/commands', 32768],
+    ['POST', '/api/communities', 32768],
+    ['POST', '/api/communities/:tenantId/accounts/me/deactivate', 32768],
+    ['DELETE', '/api/communities/:tenantId/accounts/me/entry-request', 32768],
+    ['POST', '/api/communities/:tenantId/accounts/me/entry-request', 32768],
+    ['POST', '/api/communities/:tenantId/accounts/me/reactivate', 32768],
+    ['POST', '/api/communities/:tenantId/commands', 32768],
   ])
 })
 
 test('every protected operation and generated HEAD rejects absent/invalid identity before database execution', async t => {
   const h = createHttpHarness(t)
   const protectedRoutes = baseline.routes.filter(r => r.authentication === 'required-onRequest')
-  assert.equal(protectedRoutes.length, 59)
+  assert.equal(protectedRoutes.length, 63)
   for (const route of protectedRoutes) {
     for (const token of [undefined, 'Bearer invalid']) {
       const before = h.verifications.length
@@ -271,16 +276,16 @@ test('own profile and request preserve null versus missing; review retains unava
   assert.equal(noProfile.statusCode, 200)
   assert.deepEqual(noProfile.json(), { profile: null })
   h.eligible([{ request: null }])
-  const noRequest = await h.app.inject({ url: `${community}/me/request`, headers: authorization })
+  const noRequest = await h.app.inject({ url: `${community}/accounts/me/entry-request`, headers: authorization })
   assert.equal(noRequest.statusCode, 200)
   assert.deepEqual(noRequest.json(), { request: null })
   const request = { request_id: targetId, kind: 'join', requested_at: '2026-11-04T00:00:00.000Z' }
   h.eligible([{ request: { ...request, internal_secret: 'omit' } }])
-  const pending = await h.app.inject({ url: `${community}/me/request`, headers: authorization })
+  const pending = await h.app.inject({ url: `${community}/accounts/me/entry-request`, headers: authorization })
   assert.equal(pending.statusCode, 200)
   assert.deepEqual(pending.json(), { request })
   h.eligible([])
-  errorResponse(h, await h.app.inject({ url: `${community}/me/request`, headers: authorization }), 404, 'missing')
+  errorResponse(h, await h.app.inject({ url: `${community}/accounts/me/entry-request`, headers: authorization }), 404, 'missing')
   h.eligible([])
   errorResponse(h, await h.app.inject({ url: `${community}/accounts/${targetId}/review`, headers: authorization }), 404, 'unavailable')
   for (const method of ['GET', 'HEAD']) {
@@ -319,8 +324,7 @@ test('public missing landing/directory map to 404 while a visible empty director
 
 test('community entry withdrawal returns the same state conflict for incompatible facts and a missing delete result', async t => {
   const h = createHttpHarness(t)
-  const input = { method: 'POST', url: `${community}/commands`, headers: authorization,
-    payload: { kind: 'withdraw', requestId: targetId } }
+  const input = { method: 'DELETE', url: `${community}/accounts/me/entry-request?requestId=${targetId}`, headers: authorization }
   const cases = [
     [[{ operational_status: 'active', user_id: null, standing: null }]],
     [[{ operational_status: 'active', user_id: actorId, standing: 'approved' }]],

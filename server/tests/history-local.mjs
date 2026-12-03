@@ -41,7 +41,7 @@ async function user() {
 let base
 async function send(viewer, path, body, expected = 200, method = body ? 'POST' : 'GET') {
   const response = await fetch(base + path, { method,
-    headers: { Authorization: 'Bearer ' + viewer.token, 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + viewer.token, ...(body && { 'Content-Type': 'application/json' }) },
     ...(body && { body: JSON.stringify(body) }) })
   const data = await response.json()
   assert.equal(response.status, expected, JSON.stringify(data))
@@ -66,7 +66,7 @@ try {
   const review=viewer=>send(owner,'/api/communities/'+tenant+'/accounts/'+viewer.id+'/review')
   await send(owner,'/api/communities/'+tenant+'/settings',{auto_approve_users:true},200,'PATCH')
   for(const viewer of [cr,sr,both,manager,target]) {
-    await cmd(viewer,{kind:'join',profile:{displayName:'History fixture',bio:null}})
+    await send(viewer, '/api/communities/'+tenant + '/accounts/me/entry-request', {profile:{displayName:'History fixture',bio:null}})
     await cmd(owner,{kind:'grant',target:viewer.id})
   }
   await cmd(owner,{kind:'permissions',target:cr.id,permissions:{can_audit_community_accounts:true}})
@@ -128,8 +128,8 @@ try {
   }
   await cmd(owner,{kind:'clear',target:target.id,revision:(await review(target)).revision})
   await cmd(owner,{kind:'reappoint',target:target.id,permissions:noPermissions})
-  await cmd(target,{kind:'deactivate'})
-  await cmd(target,{kind:'reactivate'})
+  await send(target, '/api/communities/'+tenant + '/accounts/me/deactivate', undefined, 200, 'POST')
+  await send(target, '/api/communities/'+tenant + '/accounts/me/reactivate', undefined, 200, 'POST')
   await cmd(owner,{kind:'revoke',target:target.id,reason:'Independent staff revocation'})
   const paused=(await history(owner,{target:target.id})).rows.find(r=>r.action==='staff_revoked'&&r.details.before_status==='paused')
   assert.deepEqual(paused.categories,['staff_account'])
@@ -263,8 +263,8 @@ try {
     assert.ok(denied.errors?.length&&!denied.data?.tenant_admin_actionsCollection)
   } finally { await admin.query('rollback') }
 
-  await cmd(sr,{kind:'deactivate'})
-  await cmd(sr,{kind:'reactivate'})
+  await send(sr, '/api/communities/'+tenant + '/accounts/me/deactivate', undefined, 200, 'POST')
+  await send(sr, '/api/communities/'+tenant + '/accounts/me/reactivate', undefined, 200, 'POST')
   assert.deepEqual(await history(sr),empty)
   assert.ok((await raw(sr)).some(r=>r.id===suspension.id))
   await cmd(owner,{kind:'resume',target:sr.id})
@@ -273,10 +273,10 @@ try {
   assert.ok((await raw(sr)).some(r=>r.id===suspension.id))
   await cmd(owner,{kind:'clear',target:sr.id,revision:(await review(sr)).revision})
   await cmd(owner,{kind:'reappoint',target:sr.id,permissions:{...noPermissions,can_audit_staff_accounts:true}})
-  await cmd(sr,{kind:'deactivate'})
+  await send(sr, '/api/communities/'+tenant + '/accounts/me/deactivate', undefined, 200, 'POST')
   assert.deepEqual(await history(sr),empty)
   assert.ok((await raw(sr)).some(r=>r.id===suspension.id))
-  await cmd(sr,{kind:'reactivate'})
+  await send(sr, '/api/communities/'+tenant + '/accounts/me/reactivate', undefined, 200, 'POST')
   await cmd(owner,{kind:'resume',target:sr.id})
   await cmd(owner,{kind:'revoke',target:sr.id})
   assert.deepEqual(await history(sr),empty)
@@ -328,7 +328,7 @@ try {
     ()=>Promise.all([history(sr,exact(linked.id)),history(sr,nextPage)])),[permittedExact,permittedPage])
   assert.deepEqual(await history(sr,exact(linked.id)),empty)
   assert.deepEqual(await history(sr,nextPage),empty)
-  await cmd(sr,{kind:'reactivate'})
+  await send(sr, '/api/communities/'+tenant + '/accounts/me/reactivate', undefined, 200, 'POST')
   await cmd(owner,{kind:'resume',target:sr.id})
   assert.deepEqual(await duringLockedChange(
     ()=>admin.query('update public.tenant_staff_assignments set can_audit_staff_accounts=false where tenant_id=$1 and user_id=$2',[tenant,sr.id]),
@@ -374,7 +374,7 @@ try {
   await cmd(owner,{kind:'archive',archived:false})
   await changeBeforeDelivery(()=>cmd(owner,{kind:'permissions',target:sr.id,permissions:{can_audit_staff_accounts:false}}))
   await cmd(owner,{kind:'permissions',target:sr.id,permissions:{can_audit_staff_accounts:true}})
-  await changeBeforeDelivery(()=>cmd(sr,{kind:'deactivate'}),nextPage,permittedPage)
+  await changeBeforeDelivery(()=>send(sr, '/api/communities/'+tenant + '/accounts/me/deactivate', undefined, 200, 'POST'),nextPage,permittedPage)
   console.log('PASS history categories, exact lookup and disciplinary reason isolation; legacy preservation, pagination, current eligibility, browser/GraphQL/runtime bypasses and both permission/archive/auditor-standing snapshot orders')
 } finally {
   try {

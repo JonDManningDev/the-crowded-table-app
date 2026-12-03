@@ -42,7 +42,7 @@ async function user() {
 let base
 async function send(viewer, path, body, expected = 200, method = body ? 'POST' : 'GET') {
   const response = await fetch(base + path, { method,
-    headers: { Authorization: 'Bearer ' + viewer.token, 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + viewer.token, ...(body && { 'Content-Type': 'application/json' }) },
     ...(body && { body: JSON.stringify(body) }) })
   const data = await response.json()
   assert.equal(response.status, expected, JSON.stringify(data))
@@ -73,10 +73,10 @@ try {
   const staff=(actor,target,status=200)=>http(actor,path+'/staff/'+target,'GET',undefined,status)
   const permissions=(actor,target,value,status=200)=>http(actor,path+'/accounts/'+target+'/permissions',value===undefined?'GET':'PATCH',value===undefined?undefined:{can_post_public_events:value},status)
   const list=(actor,kind,query='',status=200)=>http(actor,path+'/'+kind+query,'GET',undefined,status)
-  const join={kind:'join',profile:{displayName:'Records fixture',bio:null}}
-  await cmd(pending,join)
+  const join={ profile:{displayName:'Records fixture',bio:null}}
+  await http(pending, path + '/accounts/me/entry-request', 'POST', join)
   await http(owner,path+'/settings','PATCH',{auto_approve_users:true})
-  for(const actor of [grant,manager,member]) await cmd(actor,join)
+  for(const actor of [grant,manager,member]) await http(actor, path + '/accounts/me/entry-request', 'POST', join)
   for(const actor of [grant,manager]) await cmd(owner,{kind:'grant',target:actor.id})
   await cmd(owner,{kind:'permissions',target:grant.id,permissions:{can_grant_staff:true,can_audit_staff_accounts:true}})
   await cmd(owner,{kind:'permissions',target:manager.id,permissions:{can_manage_community_permissions:true,can_audit_community_accounts:true}})
@@ -281,18 +281,18 @@ try {
     }
   } finally {await admin.query('rollback')}
   // Pending, suspended and inactive targets retain stored participant permissions.
-  const pendingRequest=await http(pending,path+'/me/request')
+  const pendingRequest=await http(pending,path+'/accounts/me/entry-request')
   for(const actor of [pending,member]) assert.equal((await permissions(manager,actor.id,true)).can_post_public_events,true)
-  assert.deepEqual(await http(pending,path+'/me/request'),pendingRequest,'permission writes preserve pending request identity')
+  assert.deepEqual(await http(pending,path+'/accounts/me/entry-request'),pendingRequest,'permission writes preserve pending request identity')
   await cmd(owner,{kind:'suspend',target:member.id,revision:(await http(owner,path+'/accounts/'+member.id+'/review')).revision})
   assert.equal((await permissions(member,member.id)).can_post_public_events,true)
   await permissions(member,member.id,false,403)
-  await cmd(member,{kind:'deactivate'})
+  await http(member, path + '/accounts/me/deactivate', 'POST', undefined, 200)
   assert.equal((await permissions(member,member.id)).can_post_public_events,true)
   assert.equal((await permissions(manager,member.id,false)).can_post_public_events,false)
-  await cmd(grant,{kind:'deactivate'})
+  await http(grant, path + '/accounts/me/deactivate', 'POST', undefined, 200)
   assert.equal((await staff(grant,grant.id)).status,'paused');await list(grant,'staff','',404)
-  await cmd(grant,{kind:'reactivate'})
+  await http(grant, path + '/accounts/me/reactivate', 'POST', undefined, 200)
   await list(grant,'staff','',404);await cmd(owner,{kind:'resume',target:grant.id})
   assert.equal((await list(grant,'staff')).rows.length,3)
   await cmd(owner,{kind:'revoke',target:grant.id})

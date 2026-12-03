@@ -45,7 +45,7 @@ async function user() {
 let base
 async function send(viewer, path, body, expected = 200, method = body ? 'POST' : 'GET') {
   const response = await fetch(base + path, { method,
-    headers: { Authorization: 'Bearer ' + viewer.token, 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + viewer.token, ...(body && { 'Content-Type': 'application/json' }) },
     ...(body && { body: JSON.stringify(body) }) })
   const data = await response.json()
   assert.equal(response.status, expected, JSON.stringify(data))
@@ -109,11 +109,11 @@ try {
   }
   assert.equal((await details(owner)).state_province,'Region')
   assert.equal((await details(owner)).city,null)
-  const join={kind:'join',profile:{displayName:'Configuration fixture',bio:null}}
-  const requested=await cmd(pending,join)
+  const join={ profile:{displayName:'Configuration fixture',bio:null}}
+  const requested=await send(pending, path + '/accounts/me/entry-request', join)
   await config(owner,{auto_approve_users:true})
   assert.equal((await send(pending,path+'/accounts/'+pending.id+'/review')).request_id,requested.requestId)
-  for(const actor of [settings,editor,member]) await cmd(actor,join)
+  for(const actor of [settings,editor,member]) await send(actor, path + '/accounts/me/entry-request', join)
   for(const actor of [settings,editor]) await cmd(owner,{kind:'grant',target:actor.id})
   const noPermissions=await staffFacts(settings)
   assert.equal(noPermissions.assignment.role,'admin')
@@ -286,9 +286,9 @@ try {
   } finally { await admin.query('rollback') }
   await cmd(owner,{kind:'suspend',target:member.id,revision:(await send(owner,path+'/accounts/'+member.id+'/review')).revision})
   for(const read of [details,config,copy]) assert.ok(await read(member))
-  await cmd(editor,{kind:'deactivate'})
+  await send(editor, path + '/accounts/me/deactivate', undefined, 200, 'POST')
   await copy(editor,undefined,undefined,404)
-  await cmd(editor,{kind:'reactivate'})
+  await send(editor, path + '/accounts/me/reactivate', undefined, 200, 'POST')
   await copy(editor,'community.hero.heading','Paused assignment',403)
   await cmd(owner,{kind:'resume',target:editor.id})
   await admin.query("update auth.users set banned_until=now()+interval '1 hour' where id=$1",[editor.id])
@@ -485,7 +485,7 @@ try {
   await cmd(owner,{kind:'archive',archived:false})
   await committedBefore(
     holdCommunityCommandBeforeCommit({ endpoint: endpoint.href, verify, tenant, actor: owner,
-      command: { kind: 'archive', archived: true }, expectedOutcome: 'archived', localDiagnostics: true }),
+      path: '/commands', body: { kind: 'archive', archived: true }, expectedOutcome: 'archived', localDiagnostics: true }),
     ()=>copy(editor,'community.hero.heading','Stale pre-archive authority',403))
   assert.equal((await copy(owner)).rows.find(r=>r.content_key==='community.hero.heading').text_value,'Committed before archive')
   await cmd(owner,{kind:'archive',archived:false})

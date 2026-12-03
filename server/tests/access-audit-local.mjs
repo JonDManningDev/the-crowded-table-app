@@ -37,7 +37,7 @@ async function user() {
 let base
 async function send(viewer, path, body, expected = 200, method = body ? 'POST' : 'GET') {
   const response = await fetch(base + path, { method,
-    headers: { Authorization: 'Bearer ' + viewer.token, 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + viewer.token, ...(body && { 'Content-Type': 'application/json' }) },
     ...(body && { body: JSON.stringify(body) }) })
   const data = await response.json()
   assert.equal(response.status, expected, JSON.stringify(data))
@@ -75,14 +75,14 @@ try {
   const owner=await user(),member=await user(),outsider=await user()
   const tenant=await community(owner),path='/api/communities/'+tenant
   const cmd=(actor,body,status=200)=>http(actor,path+'/commands','POST',body,status)
-  const own=(actor,status=200)=>http(actor,path+'/me/request','GET',undefined,status)
+  const own=(actor,status=200)=>http(actor,path+'/accounts/me/entry-request','GET',undefined,status)
   assert.deepEqual(await own(owner),{request:null})
   await own(outsider,404);await own(null,401)
-  const joined=await cmd(member,{kind:'join',profile:{displayName:'Pending audit',bio:'Not a queue field'}})
+  const joined=await http(member, path + '/accounts/me/entry-request', 'POST', {profile:{displayName:'Pending audit',bio:'Not a queue field'}})
   const request=(await own(member)).request
   assert.deepEqual(Object.keys(request).sort(),['kind','request_id','requested_at'])
   assert.equal(request.request_id,joined.requestId);assert.equal(request.kind,'join');assert.ok(Number.isFinite(Date.parse(request.requested_at)))
-  await http(member,path+'/me/request?userId='+owner.id,'GET',undefined,400)
+  await http(member,path+'/accounts/me/entry-request?userId='+owner.id,'GET',undefined,400)
   const queued=(await http(owner,path+'/activation-requests')).rows[0]
   assert.deepEqual(Object.keys(queued).sort(),['display_name','first_approved_at','has_disciplinary_restriction','id','kind','requested_at','revision','standing','user_id'])
   const reviewed=await http(owner,path+'/accounts/'+member.id+'/review')
@@ -158,13 +158,13 @@ try {
   await withEligibleActorTransaction(db,{actorId:owner.id,requestId:randomUUID()},tx=>archiveFacts(tx,true))
   await cmd(owner,{kind:'archive',archived:false});assert.equal((await own(member)).request.request_id,request.request_id)
   await http(owner,'/api/user-accounts/me/blocks/'+member.id,'DELETE')
-  await cmd(member,{kind:'withdraw',requestId:request.request_id});assert.deepEqual(await own(member),{request:null})
+  await http(member, path + '/accounts/me/entry-request?requestId=' + request.request_id, 'DELETE', undefined, 200);assert.deepEqual(await own(member),{request:null})
   await cmd(owner,{kind:'remove',target:member.id,revision:(await http(owner,path+'/accounts/'+member.id+'/review')).revision})
-  const returning=await cmd(member,{kind:'reactivate'})
+  const returning=await http(member, path + '/accounts/me/reactivate', 'POST', undefined, 200)
   assert.equal((await own(member)).request.kind,'reactivation');assert.equal((await own(member)).request.request_id,returning.requestId)
   await cmd(owner,{kind:'clear',target:member.id,revision:(await http(owner,path+'/accounts/'+member.id+'/review')).revision})
   assert.deepEqual(await own(member),{request:null})
-  const reapplied=await cmd(member,{kind:'reactivate'})
+  const reapplied=await http(member, path + '/accounts/me/reactivate', 'POST', undefined, 200)
   assert.equal((await own(member)).request.kind,'join');assert.notEqual(reapplied.requestId,request.request_id)
   // Probe every current application relation through the actual gateway roles.
   for(const [name,key,token] of [['anon',local.ANON_KEY,local.ANON_KEY],['authenticated',local.ANON_KEY,owner.token],['service_role',local.SERVICE_ROLE_KEY,local.SERVICE_ROLE_KEY]]) {

@@ -173,6 +173,81 @@
     },
     {
       "authentication": "required-onRequest",
+      "bodyLimit": 32768,
+      "declaredResponseStatuses": [
+        200,
+        400,
+        401,
+        403,
+        404,
+        409
+      ],
+      "method": "POST",
+      "path": "/api/communities/:tenantId/accounts/me/deactivate",
+      "schemaRef": "POST /api/communities/:tenantId/accounts/me/deactivate"
+    },
+    {
+      "authentication": "required-onRequest",
+      "bodyLimit": 32768,
+      "declaredResponseStatuses": [
+        200,
+        400,
+        401,
+        403,
+        404,
+        409
+      ],
+      "method": "DELETE",
+      "path": "/api/communities/:tenantId/accounts/me/entry-request",
+      "schemaRef": "DELETE /api/communities/:tenantId/accounts/me/entry-request"
+    },
+    {
+      "authentication": "required-onRequest",
+      "bodyLimit": 8192,
+      "declaredResponseStatuses": [
+        200,
+        400,
+        401,
+        403,
+        404,
+        409
+      ],
+      "method": "GET",
+      "path": "/api/communities/:tenantId/accounts/me/entry-request",
+      "schemaRef": "GET /api/communities/:tenantId/accounts/me/entry-request"
+    },
+    {
+      "authentication": "required-onRequest",
+      "bodyLimit": 8192,
+      "declaredResponseStatuses": [
+        200,
+        400,
+        401,
+        403,
+        404,
+        409
+      ],
+      "method": "HEAD",
+      "path": "/api/communities/:tenantId/accounts/me/entry-request",
+      "schemaRef": "GET /api/communities/:tenantId/accounts/me/entry-request"
+    },
+    {
+      "authentication": "required-onRequest",
+      "bodyLimit": 32768,
+      "declaredResponseStatuses": [
+        200,
+        400,
+        401,
+        403,
+        404,
+        409
+      ],
+      "method": "POST",
+      "path": "/api/communities/:tenantId/accounts/me/entry-request",
+      "schemaRef": "POST /api/communities/:tenantId/accounts/me/entry-request"
+    },
+    {
+      "authentication": "required-onRequest",
       "bodyLimit": 8192,
       "declaredResponseStatuses": [
         200,
@@ -226,6 +301,21 @@
       "method": "PATCH",
       "path": "/api/communities/:tenantId/accounts/me/profile",
       "schemaRef": "PATCH /api/communities/:tenantId/accounts/me/profile"
+    },
+    {
+      "authentication": "required-onRequest",
+      "bodyLimit": 32768,
+      "declaredResponseStatuses": [
+        200,
+        400,
+        401,
+        403,
+        404,
+        409
+      ],
+      "method": "POST",
+      "path": "/api/communities/:tenantId/accounts/me/reactivate",
+      "schemaRef": "POST /api/communities/:tenantId/accounts/me/reactivate"
     },
     {
       "authentication": "required-onRequest",
@@ -423,36 +513,6 @@
       "method": "HEAD",
       "path": "/api/communities/:tenantId/history",
       "schemaRef": "GET /api/communities/:tenantId/history"
-    },
-    {
-      "authentication": "required-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403,
-        404,
-        409
-      ],
-      "method": "GET",
-      "path": "/api/communities/:tenantId/me/request",
-      "schemaRef": "GET /api/communities/:tenantId/me/request"
-    },
-    {
-      "authentication": "required-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403,
-        404,
-        409
-      ],
-      "method": "HEAD",
-      "path": "/api/communities/:tenantId/me/request",
-      "schemaRef": "GET /api/communities/:tenantId/me/request"
     },
     {
       "authentication": "required-onRequest",
@@ -938,6 +998,136 @@
     }
   ],
   "schemas": {
+    "DELETE /api/communities/:tenantId/accounts/me/entry-request": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId"
+        ],
+        "type": "object"
+      },
+      "querystring": {
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requestId"
+        ],
+        "type": "object"
+      },
+      "response": {
+        "200": {
+          "additionalProperties": false,
+          "properties": {
+            "outcome": {
+              "type": "string"
+            },
+            "requestId": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "revision": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "tenantId": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "tenantId"
+          ],
+          "type": "object"
+        },
+        "400": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "401": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "403": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "404": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "409": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        }
+      }
+    },
     "DELETE /api/communities/:tenantId/copy/:contentKey": {
       "params": {
         "additionalProperties": false,
@@ -1973,6 +2163,142 @@
           "type": "object"
         },
         "404": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    "GET /api/communities/:tenantId/accounts/me/entry-request": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId"
+        ],
+        "type": "object"
+      },
+      "querystring": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "response": {
+        "200": {
+          "additionalProperties": false,
+          "properties": {
+            "request": {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "join",
+                    "reactivation"
+                  ],
+                  "type": "string"
+                },
+                "request_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "requested_at": {
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "request_id",
+                "kind",
+                "requested_at"
+              ],
+              "type": [
+                "object",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "request"
+          ],
+          "type": "object"
+        },
+        "400": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "401": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "403": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "404": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "409": {
           "properties": {
             "code": {
               "type": "string"
@@ -3064,142 +3390,6 @@
           "type": "object"
         },
         "403": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        }
-      }
-    },
-    "GET /api/communities/:tenantId/me/request": {
-      "params": {
-        "additionalProperties": false,
-        "properties": {
-          "tenantId": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "tenantId"
-        ],
-        "type": "object"
-      },
-      "querystring": {
-        "additionalProperties": false,
-        "properties": {},
-        "required": [],
-        "type": "object"
-      },
-      "response": {
-        "200": {
-          "additionalProperties": false,
-          "properties": {
-            "request": {
-              "additionalProperties": false,
-              "properties": {
-                "kind": {
-                  "enum": [
-                    "join",
-                    "reactivation"
-                  ],
-                  "type": "string"
-                },
-                "request_id": {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                "requested_at": {
-                  "format": "date-time",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "request_id",
-                "kind",
-                "requested_at"
-              ],
-              "type": [
-                "object",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "request"
-          ],
-          "type": "object"
-        },
-        "400": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "401": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "403": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "404": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "409": {
           "properties": {
             "code": {
               "type": "string"
@@ -6301,93 +6491,413 @@
         }
       }
     },
+    "POST /api/communities/:tenantId/accounts/me/deactivate": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId"
+        ],
+        "type": "object"
+      },
+      "querystring": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "response": {
+        "200": {
+          "additionalProperties": false,
+          "properties": {
+            "outcome": {
+              "type": "string"
+            },
+            "requestId": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "revision": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "tenantId": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "tenantId"
+          ],
+          "type": "object"
+        },
+        "400": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "401": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "403": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "404": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "409": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    "POST /api/communities/:tenantId/accounts/me/entry-request": {
+      "body": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "additionalProperties": false,
+            "properties": {
+              "bio": {
+                "anyOf": [
+                  {
+                    "maxLength": 2000,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "displayName": {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "displayName",
+              "bio"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "type": "object"
+      },
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId"
+        ],
+        "type": "object"
+      },
+      "querystring": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "response": {
+        "200": {
+          "additionalProperties": false,
+          "properties": {
+            "outcome": {
+              "type": "string"
+            },
+            "requestId": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "revision": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "tenantId": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "tenantId"
+          ],
+          "type": "object"
+        },
+        "400": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "401": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "403": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "404": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "409": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    "POST /api/communities/:tenantId/accounts/me/reactivate": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId"
+        ],
+        "type": "object"
+      },
+      "querystring": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "response": {
+        "200": {
+          "additionalProperties": false,
+          "properties": {
+            "outcome": {
+              "type": "string"
+            },
+            "requestId": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "revision": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "tenantId": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "tenantId"
+          ],
+          "type": "object"
+        },
+        "400": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "401": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "403": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "404": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "409": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        }
+      }
+    },
     "POST /api/communities/:tenantId/commands": {
       "body": {
         "anyOf": [
-          {
-            "additionalProperties": false,
-            "properties": {
-              "kind": {
-                "const": "join",
-                "type": "string"
-              },
-              "profile": {
-                "additionalProperties": false,
-                "properties": {
-                  "bio": {
-                    "anyOf": [
-                      {
-                        "maxLength": 2000,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "displayName": {
-                    "maxLength": 80,
-                    "minLength": 1,
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "displayName",
-                  "bio"
-                ],
-                "type": "object"
-              }
-            },
-            "required": [
-              "kind",
-              "profile"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "properties": {
-              "kind": {
-                "const": "deactivate",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "properties": {
-              "kind": {
-                "const": "reactivate",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "properties": {
-              "kind": {
-                "const": "withdraw",
-                "type": "string"
-              },
-              "requestId": {
-                "format": "uuid",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind",
-              "requestId"
-            ],
-            "type": "object"
-          },
           {
             "additionalProperties": false,
             "properties": {

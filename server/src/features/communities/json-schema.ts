@@ -596,13 +596,62 @@ export const createCommunitySchema = {
   },
 } as const
 
+export const joinCommunitySchema = {
+  params: tenantParams,
+  body: Type.Object({ profile: creationProfile }, { additionalProperties: false }),
+  querystring: emptyQuery,
+  response: {
+    200: commandResponse,
+    400: errorResponse,
+    401: errorResponse,
+    403: errorResponse,
+    404: errorResponse,
+    409: errorResponse,
+  },
+} as const
+
+export const deactivateOwnCommunityAccountSchema = {
+  params: tenantParams,
+  querystring: emptyQuery,
+  response: {
+    200: commandResponse,
+    400: errorResponse,
+    401: errorResponse,
+    403: errorResponse,
+    404: errorResponse,
+    409: errorResponse,
+  },
+} as const
+
+export const reactivateOwnCommunityAccountSchema = {
+  params: tenantParams,
+  querystring: emptyQuery,
+  response: {
+    200: commandResponse,
+    400: errorResponse,
+    401: errorResponse,
+    403: errorResponse,
+    404: errorResponse,
+    409: errorResponse,
+  },
+} as const
+
+export const withdrawCommunityEntryRequestSchema = {
+  params: tenantParams,
+  querystring: Type.Object({ requestId: uuid }, { additionalProperties: false }),
+  response: {
+    200: commandResponse,
+    400: errorResponse,
+    401: errorResponse,
+    403: errorResponse,
+    404: errorResponse,
+    409: errorResponse,
+  },
+} as const
+
 export const executeCommandSchema = {
   params: tenantParams,
   body: Type.Union([
-    Type.Object({ kind: Type.Literal('join'), profile: creationProfile }, { additionalProperties: false }),
-    Type.Object({ kind: Type.Literal('deactivate') }, { additionalProperties: false }),
-    Type.Object({ kind: Type.Literal('reactivate') }, { additionalProperties: false }),
-    Type.Object({ kind: Type.Literal('withdraw'), requestId: uuid }, { additionalProperties: false }),
     Type.Object({ kind: Type.Literal('approve'), requestId: uuid, revision: uuid }, { additionalProperties: false }),
     Type.Object({ kind: Type.Literal('suspend'), target: uuid, revision: uuid, reason: commandReason }, { additionalProperties: false }),
     Type.Object({ kind: Type.Literal('remove'), target: uuid, revision: uuid, reason: commandReason }, { additionalProperties: false }),

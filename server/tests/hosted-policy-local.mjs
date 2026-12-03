@@ -46,7 +46,7 @@ try {
   const made = await http(owner, '/api/communities', 'POST', { slug, name: 'Hosted preparation', country: 'HN', timezone: 'UTC', region: '', city: '', profile: { displayName: 'Owner', bio: null } }, 201)
   tenants.push(made.tenantId)
   const path = '/api/communities/' + made.tenantId
-  const joined = await http(member, path + '/commands', 'POST', { kind: 'join', profile: { displayName: 'Member', bio: null } })
+  const joined = await http(member, path + '/accounts/me/entry-request', 'POST', { profile: { displayName: 'Member', bio: null } })
   const review = await http(owner, path + '/accounts/' + member.id + '/review')
   await http(owner, path + '/commands', 'POST', { kind: 'approve', requestId: joined.requestId, revision: review.revision })
   await http(owner, path + '/commands', 'POST', { kind: 'grant', target: member.id })

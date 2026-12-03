@@ -31,19 +31,25 @@ export const communityRoutes: FastifyPluginAsyncTypebox<{ service: ProtectedComm
     }
     return reply.code(201).send(result)
   })
+  routes.post("/api/communities/:tenantId/accounts/me/entry-request", { bodyLimit: 32768, schema: schemas.joinCommunitySchema }, request =>
+    service.joinCommunity(getAuthenticatedContext(request), request.params.tenantId, request.body.profile))
+  routes.post("/api/communities/:tenantId/accounts/me/deactivate", { bodyLimit: 32768, schema: schemas.deactivateOwnCommunityAccountSchema }, request => {
+    if (request.body !== undefined) throw new ApplicationError(400, 'invalid_request')
+    return service.deactivateOwnCommunityAccount(getAuthenticatedContext(request), request.params.tenantId)
+  })
+  routes.post("/api/communities/:tenantId/accounts/me/reactivate", { bodyLimit: 32768, schema: schemas.reactivateOwnCommunityAccountSchema }, request => {
+    if (request.body !== undefined) throw new ApplicationError(400, 'invalid_request')
+    return service.reactivateOwnCommunityAccount(getAuthenticatedContext(request), request.params.tenantId)
+  })
+  routes.delete("/api/communities/:tenantId/accounts/me/entry-request", { bodyLimit: 32768, schema: schemas.withdrawCommunityEntryRequestSchema }, request => {
+    if (request.body !== undefined) throw new ApplicationError(400, 'invalid_request')
+    return service.withdrawCommunityEntryRequest(getAuthenticatedContext(request), request.params.tenantId, request.query.requestId)
+  })
   routes.post("/api/communities/:tenantId/commands", { bodyLimit: 32768, schema: schemas.executeCommandSchema }, async request => {
     const context = getAuthenticatedContext(request)
     const { tenantId } = request.params
     const command = request.body
     switch (command.kind) {
-      case 'join':
-        return service.joinCommunity(context, tenantId, command.profile)
-      case 'deactivate':
-        return service.deactivateOwnCommunityAccount(context, tenantId)
-      case 'reactivate':
-        return service.reactivateOwnCommunityAccount(context, tenantId)
-      case 'withdraw':
-        return service.withdrawCommunityEntryRequest(context, tenantId, command.requestId)
       case 'approve':
         return service.approveJoinCommunityRequest(context, tenantId, command.requestId, command.revision)
       case 'suspend':
@@ -68,7 +74,7 @@ export const communityRoutes: FastifyPluginAsyncTypebox<{ service: ProtectedComm
   })
 
   // Requests and reviews
-  routes.get("/api/communities/:tenantId/me/request", { schema: schemas.readOwnActivationRequestSchema }, async (request, reply) => {
+  routes.get("/api/communities/:tenantId/accounts/me/entry-request", { schema: schemas.readOwnActivationRequestSchema }, async (request, reply) => {
     const result = await service.readOwnCommunityEntryRequest(getAuthenticatedContext(request), request.params)
     if ('status' in result) return reply.code(result.status).send({ code: 'missing', requestId: request.id })
     return result

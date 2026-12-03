@@ -35,7 +35,7 @@ async function user() {
 let base
 async function send(viewer, path, body, expected = 200, method = body ? 'POST' : 'GET') {
   const response = await fetch(base + path, { method,
-    headers: { Authorization: 'Bearer ' + viewer.token, 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + viewer.token, ...(body && { 'Content-Type': 'application/json' }) },
     ...(body && { body: JSON.stringify(body) }) })
   const data = await response.json()
   assert.equal(response.status, expected, JSON.stringify(data))
@@ -87,7 +87,7 @@ try {
   const sharing=(actor,tenant,value)=>http(actor,'/api/communities/'+tenant+'/accounts/me/preferences','PATCH',{show_global_profile:value})
   for(const tenant of [first,second]) {
     await http(owner,'/api/communities/'+tenant+'/settings','PATCH',{auto_approve_users:true})
-    for(const actor of [viewer,target]) await cmd(actor,tenant,{kind:'join',profile:{displayName:'Community identity',bio:'Independent biography'}})
+    for(const actor of [viewer,target]) await http(actor, '/api/communities/'+ tenant + '/accounts/me/entry-request', 'POST', {profile:{displayName:'Community identity',bio:'Independent biography'}})
   }
   await sharing(target,second,true)
   await sharing(viewer,second,true)
@@ -111,13 +111,13 @@ try {
   assert.equal((await inspect(viewer,target.id)).user_id,target.id)
   await cmd(owner,second,{kind:'clear',target:target.id,revision:await revision(target)})
   await cmd(owner,second,{kind:'clear',target:viewer.id,revision:await revision(viewer)})
-  await cmd(viewer,second,{kind:'deactivate'});await inspect(viewer,target.id,404)
-  await cmd(viewer,second,{kind:'reactivate'})
-  await cmd(target,second,{kind:'deactivate'});await inspect(viewer,target.id,404)
-  await cmd(target,second,{kind:'reactivate'});await inspect(viewer,target.id,404)
+  await http(viewer, '/api/communities/'+ second + '/accounts/me/deactivate', 'POST', undefined, 200);await inspect(viewer,target.id,404)
+  await http(viewer, '/api/communities/'+ second + '/accounts/me/reactivate', 'POST', undefined, 200)
+  await http(target, '/api/communities/'+ second + '/accounts/me/deactivate', 'POST', undefined, 200);await inspect(viewer,target.id,404)
+  await http(target, '/api/communities/'+ second + '/accounts/me/reactivate', 'POST', undefined, 200);await inspect(viewer,target.id,404)
   await sharing(target,second,true)
   await http(owner,'/api/communities/'+second+'/settings','PATCH',{auto_approve_users:false})
-  await cmd(pending,second,{kind:'join',profile:{displayName:'Pending',bio:null}})
+  await http(pending, '/api/communities/'+ second + '/accounts/me/entry-request', 'POST', {profile:{displayName:'Pending',bio:null}})
   await inspect(pending,target.id,404)
   // Product profile/account audiences now belong to API predicates. Runtime
   // facts retain their granted columns and self writes, without read selectors.

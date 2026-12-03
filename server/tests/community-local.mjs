@@ -36,7 +36,7 @@ async function user() {
 let base
 async function send(viewer, path, body, expected = 200, method = body ? 'POST' : 'GET') {
   const response = await fetch(base + path, { method,
-    headers: { Authorization: 'Bearer ' + viewer.token, 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + viewer.token, ...(body && { 'Content-Type': 'application/json' }) },
     ...(body && { body: JSON.stringify(body) }) })
   const data = await response.json()
   assert.equal(response.status, expected, JSON.stringify(data))
@@ -71,7 +71,7 @@ try {
   const tenant = await community(owner), another = await community(other)
   const cmd = (viewer, body, expected) => send(viewer, '/api/communities/' + tenant + '/commands', body, expected)
   const review = (viewer, target) => send(viewer, '/api/communities/' + tenant + '/accounts/' + target + '/review')
-  const join = { kind: 'join', profile: { displayName: 'Member', bio: null } }
+  const join = { profile: { displayName: 'Member', bio: null } }
   async function graph(query) {
     const response=await fetch(local.API_URL+'/graphql/v1',{method:'POST',
       headers:{apikey:local.ANON_KEY,Authorization:'Bearer '+owner.token,'Content-Type':'application/json'},
@@ -99,14 +99,14 @@ try {
     const denied = await resolve(graphChange('operational_status:"archived"'))
     assert.ok(denied.errors?.length && !denied.data?.updatetenantsCollection)
   } finally { await admin.query('rollback') }
-  const first = await cmd(member, join)
-  assert.equal((await cmd(member, join)).outcome, 'already_applied')
-  assert.equal((await cmd(other, { kind: 'withdraw', requestId: first.requestId }, 409)).code, 'state_conflict')
-  await cmd(member, { kind: 'withdraw', requestId: first.requestId })
-  assert.equal((await cmd(member, join)).outcome, 'reactivation_required')
-  const second = await cmd(member, { kind: 'reactivate' })
+  const first = await send(member, '/api/communities/' + tenant + '/accounts/me/entry-request', join)
+  assert.equal((await send(member, '/api/communities/' + tenant + '/accounts/me/entry-request', join)).outcome, 'already_applied')
+  assert.equal((await send(other, '/api/communities/' + tenant + '/accounts/me/entry-request?requestId=' + first.requestId, undefined, 409, 'DELETE')).code, 'state_conflict')
+  await send(member, '/api/communities/' + tenant + '/accounts/me/entry-request?requestId=' + first.requestId, undefined, 200, 'DELETE')
+  assert.equal((await send(member, '/api/communities/' + tenant + '/accounts/me/entry-request', join)).outcome, 'reactivation_required')
+  const second = await send(member, '/api/communities/' + tenant + '/accounts/me/reactivate', undefined, 200, 'POST')
   assert.notEqual(second.requestId,first.requestId)
-  const readOwnCommunityEntryRequest = (viewer, scope = tenant, expected = 200) => send(viewer, '/api/communities/' + scope + '/me/request', undefined, expected)
+  const readOwnCommunityEntryRequest = (viewer, scope = tenant, expected = 200) => send(viewer, '/api/communities/' + scope + '/accounts/me/entry-request', undefined, expected)
   assert.equal((await readOwnCommunityEntryRequest(member)).request.request_id, second.requestId)
   await readOwnCommunityEntryRequest(other, tenant, 404)
   await readOwnCommunityEntryRequest(member, another, 404)
@@ -160,10 +160,10 @@ try {
   assert.deepEqual(permissionAudit.rows, [{ target_user_id: member.id, created_by: owner.id,
     categories: ['staff_account'], details: { permissions: { can_grant_staff: { before: false, after: true } } },
     reason: null, content_key: null }])
-  await cmd(member, { kind: 'deactivate' })
-  assert.equal((await cmd(member, { kind: 'deactivate' })).outcome, 'already_applied')
-  await cmd(member, { kind: 'reactivate' })
-  await cmd(member, { kind: 'reactivate' }, 409)
+  await send(member, '/api/communities/' + tenant + '/accounts/me/deactivate', undefined, 200, 'POST')
+  assert.equal((await send(member, '/api/communities/' + tenant + '/accounts/me/deactivate', undefined, 200, 'POST')).outcome, 'already_applied')
+  await send(member, '/api/communities/' + tenant + '/accounts/me/reactivate', undefined, 200, 'POST')
+  await send(member, '/api/communities/' + tenant + '/accounts/me/reactivate', undefined, 409, 'POST')
   await cmd(owner, { kind: 'resume', target: member.id })
   const staffTransitions = await admin.query(`select a.action,a.details,a.reason,c.category
     from public.tenant_admin_actions a cross join lateral unnest(a.categories) c(category)
@@ -220,8 +220,8 @@ try {
   await read(member, owner.id, 'Owner')
   const queue = (viewer, after) => send(viewer, '/api/communities/' + tenant + '/activation-requests' + (after ? '?after=' + after : ''))
   const pending = await user()
-  const otherRequest = await cmd(other, join)
-  const pendingRequest = await cmd(pending, join)
+  const otherRequest = await send(other, '/api/communities/' + tenant + '/accounts/me/entry-request', join)
+  const pendingRequest = await send(pending, '/api/communities/' + tenant + '/accounts/me/entry-request', join)
   const requestIds = [otherRequest.requestId, pendingRequest.requestId].sort()
   const queued = (await queue(owner)).rows
   assert.deepEqual(queued.map(row => row.id), requestIds)
@@ -229,7 +229,7 @@ try {
   assert.deepEqual((await queue(member, requestIds[0])).rows, [])
   const pendingRevision = queued.find(row => row.id === pendingRequest.requestId).revision
   await cmd(owner, { kind: 'suspend', target: pending.id, revision: pendingRevision }, 409)
-  await cmd(pending, { kind: 'withdraw', requestId: pendingRequest.requestId })
+  await send(pending, '/api/communities/' + tenant + '/accounts/me/entry-request?requestId=' + pendingRequest.requestId, undefined, 200, 'DELETE')
   const selected = queued.find(row => row.id === otherRequest.requestId)
   await cmd(owner, { kind: 'approve', requestId: selected.id, revision: selected.revision })
   await cmd(owner,{kind:'grant',target:other.id})
@@ -248,8 +248,8 @@ try {
   await cmd(other,{kind:'remove',target:member.id,revision:(await review(other,member.id)).revision})
   assert.deepEqual((await admin.query('select show_global_profile,allow_direct_messages,allow_private_invitations from public.community_account_preferences where tenant_id=$1 and user_id=$2',[tenant,member.id])).rows[0],
     {show_global_profile:false,allow_direct_messages:false,allow_private_invitations:false})
-  const restricted = await cmd(member,{kind:'reactivate'})
-  assert.equal((await cmd(member,{kind:'reactivate'})).requestId,restricted.requestId)
+  const restricted = await send(member, '/api/communities/' + tenant + '/accounts/me/reactivate', undefined, 200, 'POST')
+  assert.equal((await send(member, '/api/communities/' + tenant + '/accounts/me/reactivate', undefined, 200, 'POST')).requestId,restricted.requestId)
   const requestAudits = await admin.query(`select action, details->>'request_id' as request_id
     from public.tenant_admin_actions
     where tenant_id=$1 and target_user_id=$2 and action in ('community_join_requested','community_reactivation_requested')
@@ -262,14 +262,14 @@ try {
   assert.equal((await queue(other)).rows[0].id,restricted.requestId)
   await cmd(owner, { kind: 'approve', requestId: restricted.requestId, revision: (await review(owner, member.id)).revision }, 409)
   assert.equal((await readOwnCommunityEntryRequest(member)).request.request_id, restricted.requestId)
-  await cmd(member,{kind:'withdraw',requestId:restricted.requestId})
-  await cmd(member,{kind:'reactivate'})
+  await send(member, '/api/communities/' + tenant + '/accounts/me/entry-request?requestId=' + restricted.requestId, undefined, 200, 'DELETE')
+  await send(member, '/api/communities/' + tenant + '/accounts/me/reactivate', undefined, 200, 'POST')
   await cmd(other,{kind:'clear',target:member.id,revision:(await review(other,member.id)).revision})
   assert.equal((await queue(other)).rows.length,0)
-  assert.equal((await cmd(member,{kind:'reactivate'})).outcome,'approved')
-  await cmd(owner,{kind:'deactivate'},403)
-  assert.equal((await cmd(owner, join)).outcome, 'already_applied')
-  assert.equal((await cmd(owner, { kind: 'reactivate' }, 409)).code, 'state_conflict')
+  assert.equal((await send(member, '/api/communities/' + tenant + '/accounts/me/reactivate', undefined, 200, 'POST')).outcome,'approved')
+  await send(owner, '/api/communities/' + tenant + '/accounts/me/deactivate', undefined, 403, 'POST')
+  assert.equal((await send(owner, '/api/communities/' + tenant + '/accounts/me/entry-request', join)).outcome, 'already_applied')
+  assert.equal((await send(owner, '/api/communities/' + tenant + '/accounts/me/reactivate', undefined, 409, 'POST')).code, 'state_conflict')
   assert.deepEqual(await readOwnCommunityEntryRequest(owner), { request: null })
   for (const standing of ['pending', 'suspended', 'inactive']) {
     await assert.rejects(withEligibleActorTransaction(db, { actorId: owner.id, requestId: randomUUID() },
@@ -280,7 +280,7 @@ try {
   await cmd(owner,{kind:'grant',target:member.id,permissions},400)
   await send(owner,'/api/communities/'+tenant+'/settings',{auto_approve_users:true},200,'PATCH')
   const applicant = await user()
-  assert.equal((await cmd(applicant,join)).outcome,'approved')
+  assert.equal((await send(applicant, '/api/communities/' + tenant + '/accounts/me/entry-request', join)).outcome,'approved')
 
   // The private primitive locks only the protected identity. Product authority
   // and approved target standing have already been loaded under the tenant root.
@@ -308,7 +308,7 @@ try {
   const authWriter=new pg.Client({connectionString:local.DB_URL})
   await authWriter.connect()
   const heldGrant = holdCommunityCommandBeforeCommit({ endpoint: endpoint.href, verify, tenant, actor: owner,
-    command: { kind: 'grant', target: applicant.id }, expectedOutcome: 'saved', localDiagnostics: true })
+    path: '/commands', body: { kind: 'grant', target: applicant.id }, expectedOutcome: 'saved', localDiagnostics: true })
   let ban, grantOperation
   try {
     const { pid, operationId } = await heldGrant.beforeCommit
@@ -351,7 +351,7 @@ try {
   const waitingMember = await user()
   const older = await afterLockedChange(
     () => admin.query('update public.tenant_settings set auto_approve_users=false where tenant_id=$1', [tenant]),
-    () => cmd(waitingMember, join),
+    () => send(waitingMember, '/api/communities/' + tenant + '/accounts/me/entry-request', join),
   )
   assert.equal(older.outcome, 'pending')
   const previousRevision = (await review(waitingMember,waitingMember.id)).revision
@@ -388,13 +388,13 @@ try {
     return Promise.all([first, second])
   }
   const [withdrawal, staleApproval] = await raceEntryRequestCommands(older.requestId,
-    () => cmd(waitingMember, { kind: 'withdraw', requestId: older.requestId }),
+    () => send(waitingMember, '/api/communities/' + tenant + '/accounts/me/entry-request?requestId=' + older.requestId, undefined, 200, 'DELETE'),
     () => cmd(owner, { kind: 'approve', requestId: older.requestId, revision: previousRevision }, 409))
   assert.equal(withdrawal.outcome, 'community_join_withdrawn')
   assert.equal(staleApproval.code, 'state_conflict')
   assert.deepEqual(await readOwnCommunityEntryRequest(waitingMember), { request: null })
 
-  const fresh = await cmd(waitingMember, { kind: 'reactivate' })
+  const fresh = await send(waitingMember, '/api/communities/' + tenant + '/accounts/me/reactivate', undefined, 200, 'POST')
   assert.notEqual(fresh.requestId, older.requestId)
   const freshReview = await review(waitingMember, waitingMember.id)
   assert.equal(freshReview.request_id, fresh.requestId)
@@ -402,21 +402,21 @@ try {
   assert.deepEqual(await review(waitingMember, waitingMember.id), freshReview)
 
   const approvedApplicant = await user()
-  const pendingApproval = await cmd(approvedApplicant, join)
+  const pendingApproval = await send(approvedApplicant, '/api/communities/' + tenant + '/accounts/me/entry-request', join)
   const approvalReview = await review(approvedApplicant, approvedApplicant.id)
   const [approval, staleWithdrawal] = await raceEntryRequestCommands(pendingApproval.requestId,
     () => cmd(owner, { kind: 'approve', requestId: pendingApproval.requestId, revision: approvalReview.revision }),
-    () => cmd(approvedApplicant, { kind: 'withdraw', requestId: pendingApproval.requestId }, 409))
+    () => send(approvedApplicant, '/api/communities/' + tenant + '/accounts/me/entry-request?requestId=' + pendingApproval.requestId, undefined, 409, 'DELETE'))
   assert.equal(approval.outcome, 'community_approved')
   assert.equal(staleWithdrawal.code, 'state_conflict')
   const approvedReview = await review(approvedApplicant, approvedApplicant.id)
   assert.equal(approvedReview.standing, 'approved')
 
   await cmd(owner, { kind: 'remove', target: approvedApplicant.id, revision: approvedReview.revision })
-  const initialReturn = await cmd(approvedApplicant, { kind: 'reactivate' })
+  const initialReturn = await send(approvedApplicant, '/api/communities/' + tenant + '/accounts/me/reactivate', undefined, 200, 'POST')
   const [withdrawnReturn, replacementReturn] = await raceEntryRequestCommands(initialReturn.requestId,
-    () => cmd(approvedApplicant, { kind: 'withdraw', requestId: initialReturn.requestId }),
-    () => cmd(approvedApplicant, { kind: 'reactivate' }))
+    () => send(approvedApplicant, '/api/communities/' + tenant + '/accounts/me/entry-request?requestId=' + initialReturn.requestId, undefined, 200, 'DELETE'),
+    () => send(approvedApplicant, '/api/communities/' + tenant + '/accounts/me/reactivate', undefined, 200, 'POST'))
   assert.equal(withdrawnReturn.outcome, 'community_reactivation_withdrawn')
   assert.equal(replacementReturn.outcome, 'review_requested')
   assert.notEqual(replacementReturn.requestId, initialReturn.requestId)
@@ -426,7 +426,7 @@ try {
   await afterLockedChange(()=>admin.query('update public.tenant_staff_assignments set can_discipline_users=false where tenant_id=$1 and user_id=$2',[tenant,other.id]),
     ()=>cmd(other,{kind:'remove',target:member.id,revision:preview.revision},403))
   await afterLockedChange(()=>admin.query("update public.tenants set operational_status='archived' where id=$1",[tenant]),
-    ()=>cmd(member,{kind:'deactivate'},404))
+    ()=>send(member, '/api/communities/' + tenant + '/accounts/me/deactivate', undefined, 404, 'POST'))
   await cmd(owner,{kind:'archive',archived:false})
   assert.equal((await cmd(owner,{kind:'archive',archived:false})).outcome,'already_applied')
   const restores = await admin.query("select count(*)::int as n from public.tenant_admin_actions where tenant_id=$1 and action='tenants.restore' and created_by=$2",[tenant,owner.id])
@@ -434,7 +434,7 @@ try {
   assert.equal((await review(member,member.id)).standing,'approved')
 
   const lateApplicant = await user()
-  const late = await cmd(lateApplicant, join)
+  const late = await send(lateApplicant, '/api/communities/' + tenant + '/accounts/me/entry-request', join)
   await admin.query('begin')
   let lateWithdrawal
   try {
@@ -442,8 +442,8 @@ try {
       [tenant, late.requestId])
     assert.equal(locked.rowCount, 1)
     await admin.query("update public.tenants set operational_status='archived' where id=$1", [tenant])
-    assert.equal((await cmd(waitingMember, { kind: 'withdraw', requestId: fresh.requestId })).outcome, 'community_join_withdrawn')
-    lateWithdrawal = cmd(lateApplicant, { kind: 'withdraw', requestId: late.requestId }, 404)
+    assert.equal((await send(waitingMember, '/api/communities/' + tenant + '/accounts/me/entry-request?requestId=' + fresh.requestId, undefined, 200, 'DELETE')).outcome, 'community_join_withdrawn')
+    lateWithdrawal = send(lateApplicant, '/api/communities/' + tenant + '/accounts/me/entry-request?requestId=' + late.requestId, undefined, 404, 'DELETE')
     lateWithdrawal.catch(() => {})
     await waitForBlockedCommand(locked.rows[0].pid, Date.now() + 1800, 'the second withdrawal must reach its request row before archive commits')
     await admin.query('commit')
@@ -452,7 +452,7 @@ try {
     await Promise.allSettled([lateWithdrawal])
   }
   assert.equal((await lateWithdrawal).code, 'missing')
-  assert.equal((await cmd(lateApplicant, { kind: 'withdraw', requestId: late.requestId }, 404)).code, 'missing')
+  assert.equal((await send(lateApplicant, '/api/communities/' + tenant + '/accounts/me/entry-request?requestId=' + late.requestId, undefined, 404, 'DELETE')).code, 'missing')
   await cmd(owner, { kind: 'archive', archived: false })
   assert.deepEqual(await readOwnCommunityEntryRequest(waitingMember), { request: null })
   assert.equal((await readOwnCommunityEntryRequest(lateApplicant)).request.request_id, late.requestId)

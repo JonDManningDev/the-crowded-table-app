@@ -42,7 +42,7 @@ async function user() {
 let base
 async function send(viewer, path, body, expected = 200, method = body ? 'POST' : 'GET') {
   const response = await fetch(base + path, { method,
-    headers: { Authorization: 'Bearer ' + viewer.token, 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + viewer.token, ...(body && { 'Content-Type': 'application/json' }) },
     ...(body && { body: JSON.stringify(body) }) })
   const data = await response.json()
   assert.equal(response.status, expected, JSON.stringify(data))
@@ -79,15 +79,15 @@ try {
   const landing=(status=200)=>http(null,'/api/public/communities/'+slug,'GET',undefined,status)
   const publicDirectory=(actor=null,query='',status=200,handle=slug)=>http(actor,'/api/public/communities/'+handle+'/directory'+query,'GET',undefined,status)
   const config=(body)=>http(owner,path+'/settings','PATCH',body)
-  const join={kind:'join',profile:{displayName:'Same name',bio:'Private biography'}}
-  await cmd(pending,join)
+  const join={ profile:{displayName:'Same name',bio:'Private biography'}}
+  await http(pending, path + '/accounts/me/entry-request', 'POST', join)
   await config({auto_approve_users:true})
-  for(const actor of [manager,member,suspended,inactive,paused,revoked,missing]) await cmd(actor,join)
+  for(const actor of [manager,member,suspended,inactive,paused,revoked,missing]) await http(actor, path + '/accounts/me/entry-request', 'POST', join)
   for(const actor of [manager,paused,revoked]) await cmd(owner,{kind:'grant',target:actor.id})
   await cmd(owner,{kind:'permissions',target:manager.id,permissions:{can_grant_staff:true,can_discipline_users:true}})
   await cmd(owner,{kind:'suspend',target:suspended.id,revision:(await http(owner,path+'/accounts/'+suspended.id+'/review')).revision,reason:'Private disciplinary reason'})
-  await cmd(inactive,{kind:'deactivate'})
-  await cmd(paused,{kind:'deactivate'});await cmd(paused,{kind:'reactivate'})
+  await http(inactive, path + '/accounts/me/deactivate', 'POST', undefined, 200)
+  await http(paused, path + '/accounts/me/deactivate', 'POST', undefined, 200);await http(paused, path + '/accounts/me/reactivate', 'POST', undefined, 200)
   await cmd(owner,{kind:'revoke',target:revoked.id})
   await admin.query('delete from public.community_account_profiles where tenant_id=$1 and user_id=$2',[tenant,missing.id])
   const factKeys=['tenant_id','user_id','standing','first_approved_at','has_disciplinary_restriction','created_at','updated_at','created_by','updated_by'].sort()
@@ -273,7 +273,7 @@ try {
   assert.equal((await directory(member,'?cursor='+savedCursor,404)).code,'missing')
   assert.equal((await directory(member,'?cursor=invalid',404)).code,'missing')
   assert.equal((await facts(member,member.id)).standing,'inactive')
-  await cmd(member,{kind:'reactivate'})
+  await http(member, path + '/accounts/me/reactivate', 'POST', undefined, 200)
   assert.equal((await directory(member,'?cursor=invalid',400)).code,'invalid_cursor')
   const finalMemberCursor=cursors.encode(['member-directory',member.id,tenant],expected.at(-1))
   assert.deepEqual(await directory(member,'?cursor='+finalMemberCursor),{rows:[],next:null})
@@ -388,17 +388,17 @@ try {
     ()=>admin.query("update public.community_accounts set standing='inactive' where tenant_id=$1 and user_id=$2",[tenant,listedMember.id]),
     continuingMemberDirectory), beforeListedMemberLeaves)
   assert.deepEqual(await continuingMemberDirectory(), afterListedMemberLeaves)
-  await cmd(listedMember,{kind:'reactivate'})
+  await http(listedMember, path + '/accounts/me/reactivate', 'POST', undefined, 200)
   const beforeListedMemberLeavesAgain = await continuingMemberDirectory()
   assert.ok(beforeListedMemberLeavesAgain.rows.some(row => row.account.user_id === listedMember.id))
   assert.deepEqual(await changeBeforeReadDelivery(continuingMemberDirectory, async ()=>{
-    await cmd(listedMember,{kind:'deactivate'})
+    await http(listedMember, path + '/accounts/me/deactivate', 'POST', undefined, 200)
     assert.deepEqual(await continuingMemberDirectory(), afterListedMemberLeaves)
   }, memberPageSelected), beforeListedMemberLeavesAgain)
 
   const reactivatedMemberNext = await continuingMemberDirectory()
   assert.deepEqual(await changeBeforeReadDelivery(continuingMemberDirectory, async ()=>{
-    await cmd(member,{kind:'deactivate'})
+    await http(member, path + '/accounts/me/deactivate', 'POST', undefined, 200)
     assert.equal((await directory(member,'?cursor='+savedCursor,404)).code,'missing')
   }, memberPageSelected), reactivatedMemberNext)
 
@@ -431,7 +431,7 @@ try {
   assert.equal((await accounts(owner,'?cursor=invalid',403)).code,'ineligible')
   await admin.query('update auth.users set banned_until=null where id=$1',[owner.id])
 
-  await cmd(member,{kind:'reactivate'})
+  await http(member, path + '/accounts/me/reactivate', 'POST', undefined, 200)
   const readOtherFacts = () => facts(member,inactive.id)
   const otherFacts = await readOtherFacts()
   const ownFacts = await facts(member,member.id)
@@ -443,9 +443,9 @@ try {
   assert.equal((await facts(member,inactive.id,404)).code,'missing')
   assert.equal((await facts(member,member.id)).standing,'inactive')
 
-  await cmd(member,{kind:'reactivate'})
+  await http(member, path + '/accounts/me/reactivate', 'POST', undefined, 200)
   assert.deepEqual(await changeBeforeReadDelivery(readOtherFacts, async ()=>{
-    await cmd(member,{kind:'deactivate'})
+    await http(member, path + '/accounts/me/deactivate', 'POST', undefined, 200)
     assert.equal((await facts(member,inactive.id,404)).code,'missing')
     assert.equal((await facts(member,member.id)).standing,'inactive')
   }, row=>row?.tenant_id===tenant && row.user_id===inactive.id),otherFacts)

@@ -107,19 +107,19 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
 
   await http(other, path + '/details', 'GET', undefined, 404)
   await settings(owner, { auto_approve_users: true })
-  await command(other, { kind: 'join', profile: { displayName: 'Hosted other', bio: null } })
+  await http(other, path + '/accounts/me/entry-request', 'POST', { profile: { displayName: 'Hosted other', bio: null } })
   const profile = await http(other, '/api/user-accounts/me/profile', 'PUT', { display_name: '  Hosted other  ', bio: '  Profile  ' })
   assert.equal(profile.profile.display_name, 'Hosted other'); assert.equal(profile.profile.bio, 'Profile')
   await http(member, path + '/accounts/' + other.id + '/permissions', 'PATCH', { can_post_public_events: true }, 403)
   const accountRoot = /from (?:public\.)?community_accounts\b[\s\S]*for update/
   await race(other, tx => ownCommunityPreferences(tx, other.id, tenant, { show_global_profile: true }),
-    () => command(other, { kind: 'deactivate' }), { root: accountRoot, initialTenantId: tenant })
+    () => http(other, path + '/accounts/me/deactivate', 'POST', undefined, 200), { root: accountRoot, initialTenantId: tenant })
   assert.equal((await preferences(other)).show_global_profile, false)
-  await command(other, { kind: 'reactivate' })
+  await http(other, path + '/accounts/me/reactivate', 'POST', undefined, 200)
   await observeRace(holdCommunityCommandBeforeCommit({ endpoint, verify, tenant, actor: other,
-    command: { kind: 'deactivate' }, expectedOutcome: 'community_deactivated' }),
+    path: '/accounts/me/deactivate', expectedOutcome: 'community_deactivated' }),
     () => preferences(other, { show_global_profile: true }, 404), accountRoot)
-  await command(other, { kind: 'reactivate' })
+  await http(other, path + '/accounts/me/reactivate', 'POST', undefined, 200)
   console.log('PASS both hosted sharing/deactivation lock orders')
 
   const globalPreferences = value => http(other, '/api/user-accounts/me/preferences', 'PUT', { user_is_discoverable: value, enable_matchmaking: true, allow_direct_messages: true })
@@ -136,7 +136,7 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
 
   await command(owner, { kind: 'permissions', target: member.id, permissions: { can_manage_settings: true } })
   await observeRace(holdCommunityCommandBeforeCommit({ endpoint, verify, tenant, actor: owner,
-    command: { kind: 'archive', archived: true }, expectedOutcome: 'archived' }),
+    path: '/commands', body: { kind: 'archive', archived: true }, expectedOutcome: 'archived' }),
     () => settings(member, { pause_community_events: true }, 403))
   await http(member, path + '/accounts/' + member.id + '/profile', 'GET', undefined, 404)
   const archived = await transaction(member, async tx => {
@@ -152,7 +152,7 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   await settings(owner, { pause_community_events: false })
   const revoke = { kind: 'permissions', target: member.id, permissions: { can_manage_settings: false } }
   await observeRace(holdCommunityCommandBeforeCommit({ endpoint, verify, tenant, actor: owner,
-    command: revoke, expectedOutcome: 'saved' }),
+    path: '/commands', body: revoke, expectedOutcome: 'saved' }),
     () => settings(member, { pause_community_events: true }, 403))
   await command(owner, { ...revoke, permissions: { can_manage_settings: true } })
   await race(member, (tx, auditEvents) => configurationSettings(tx, member.id, tenant, { pause_community_events: true }, auditEvents),

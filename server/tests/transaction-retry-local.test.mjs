@@ -116,19 +116,19 @@ test('real local operations retry with fresh authorization and one committed out
     tenants.push(tenant)
     const command = (actor, input) => request(controlApp, actor, path + '/commands', input)
     const settings = input => request(controlApp, owner, path + '/settings', input, 200, input ? 'PATCH' : 'GET')
-    const join = { kind: 'join', profile: { displayName: 'Retry member', bio: null } }
+    const join = { profile: { displayName: 'Retry member', bio: null } }
     await settings({ auto_approve_users: true, allow_public_directory_visibility: true })
-    await command(manager, join)
+    await request(controlApp, manager, path + '/accounts/me/entry-request', join)
     await command(owner, { kind: 'grant', target: manager.id })
     await command(owner, { kind: 'permissions', target: manager.id, permissions: { can_manage_settings: true } })
     await settings({ auto_approve_users: false })
 
     await t.test('unrestricted reactivation saves one submission and restricted reactivation reads requests after locking', async () => {
       const applicant = await user()
-      const { requestId } = await command(applicant, join)
-      await command(applicant, { kind: 'withdraw', requestId })
+      const { requestId } = await request(controlApp, applicant, path + '/accounts/me/entry-request', join)
+      await request(controlApp, applicant, path + '/accounts/me/entry-request?requestId=' + requestId, undefined, 200, 'DELETE')
       const noFault = { match: /never/, codes: [] }
-      const reactivate = () => faulted(applicant, path + '/commands', { kind: 'reactivate' }, noFault)
+      const reactivate = () => faulted(applicant, path + '/accounts/me/reactivate', undefined, noFault)
       const review = () => request(controlApp, owner, path + '/accounts/' + applicant.id + '/review')
 
       const unrestricted = await reactivate()
@@ -214,29 +214,29 @@ test('real local operations retry with fresh authorization and one committed out
     await t.test('join saves a database submission for new applicants and keeps the repeated join count', async () => {
       const pendingApplicant = await user(), automaticApplicant = await user()
       const noFault = { match: /never/, codes: [] }
-      const pending = await faulted(pendingApplicant, path + '/commands', join, noFault)
+      const pending = await faulted(pendingApplicant, path + '/accounts/me/entry-request', join, noFault)
       assert.equal(pending.value.outcome, 'pending')
       assert.ok(pending.value.requestId)
-      const repeated = await faulted(pendingApplicant, path + '/commands', join, noFault)
+      const repeated = await faulted(pendingApplicant, path + '/accounts/me/entry-request', join, noFault)
       assert.deepEqual(repeated.value, { outcome: 'already_applied', tenantId: tenant })
 
       await settings({ auto_approve_users: true })
       try {
-        const automatic = await faulted(automaticApplicant, path + '/commands', join, noFault)
+        const automatic = await faulted(automaticApplicant, path + '/accounts/me/entry-request', join, noFault)
         assert.deepEqual(automatic.value, { outcome: 'approved', tenantId: tenant })
         assert.deepEqual([pending.queries.length, automatic.queries.length, repeated.queries.length], [11, 10, 5])
       } finally { await settings({ auto_approve_users: false }) }
     })
 
     await t.test('two failed join attempts roll back accounts, requests and event/categories before one success', async () => {
-      const result = await faulted(member, path + '/commands', join,
+      const result = await faulted(member, path + '/accounts/me/entry-request', join,
         { match: /insert into "tenant_admin_actions"/, codes: ['40001', '40P01'] })
       assert.equal(result.attempts, 3)
       const contexts = result.queries.filter(query => query.text.includes('begin_actor_context'))
       assert.equal(contexts.length, 3)
       assert.ok(contexts.every(query => query.parameters[2] === tenant))
       assert.equal(result.queries.filter(query => query.text.includes('for update')).length >= 3, true)
-      const own = await request(controlApp, member, path + '/me/request')
+      const own = await request(controlApp, member, path + '/accounts/me/entry-request')
       assert.equal(own.request.request_id, result.value.requestId)
       const committed = await events(result.operation)
       assert.equal(committed.length, 1)
@@ -341,16 +341,16 @@ test('real local operations retry with fresh authorization and one committed out
 
     await t.test('a withdrawal that fails before commit preserves the request and rolls back the audit', async () => {
       const applicant = await user()
-      const { requestId } = await command(applicant, join)
-      const requestPath = path + '/me/request'
+      const { requestId } = await request(controlApp, applicant, path + '/accounts/me/entry-request', join)
+      const requestPath = path + '/accounts/me/entry-request'
       const reviewPath = path + '/accounts/' + applicant.id + '/review'
       const pending = await request(controlApp, applicant, requestPath)
       const review = await request(controlApp, applicant, reviewPath)
       assert.equal(pending.request.request_id, requestId)
       assert.equal(review.standing, 'pending')
 
-      const result = await faulted(applicant, path + '/commands', { kind: 'withdraw', requestId },
-        { match: /^commit$/, codes: ['23505'] }, 503)
+      const result = await faulted(applicant, path + '/accounts/me/entry-request?requestId=' + requestId, undefined,
+        { match: /^commit$/, codes: ['23505'] }, 503, 'DELETE')
       assert.equal(result.attempts, 1)
       assert.deepEqual(result.value, { code: 'unavailable', requestId: result.operation })
       const facts = result.queries.filter(({ text }) => /from "public"\."(?:tenants|community_accounts)"/.test(text))
@@ -370,16 +370,17 @@ test('real local operations retry with fresh authorization and one committed out
     })
 
     await t.test('a request approved between attempts becomes stale and cannot be replayed', async () => {
-      const own = await request(controlApp, member, path + '/me/request')
+      const own = await request(controlApp, member, path + '/accounts/me/entry-request')
       const review = await request(controlApp, owner, path + '/accounts/' + member.id + '/review')
-      const input = { kind: 'withdraw', requestId: own.request.request_id }
-      const result = await faulted(member, path + '/commands', input,
+      const requestId = own.request.request_id
+      const withdrawalPath = path + '/accounts/me/entry-request?requestId=' + requestId
+      const result = await faulted(member, withdrawalPath, undefined,
         { match: /insert into "tenant_admin_actions"/, codes: ['40001'], afterRollback: () =>
-          command(owner, { kind: 'approve', requestId: input.requestId, revision: review.revision }) }, 409)
+          command(owner, { kind: 'approve', requestId, revision: review.revision }) }, 409, 'DELETE')
       assert.equal(result.attempts, 2)
       assert.equal(result.value.code, 'state_conflict')
       assert.deepEqual(await events(result.operation), [])
-      const replay = await faulted(member, path + '/commands', input, { match: /never/, codes: [] }, 409)
+      const replay = await faulted(member, withdrawalPath, undefined, { match: /never/, codes: [] }, 409, 'DELETE')
       assert.equal(replay.attempts, 1)
       assert.equal((await request(controlApp, owner, path + '/accounts/' + member.id + '/review')).standing, 'approved')
     })

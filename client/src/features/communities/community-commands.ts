@@ -21,10 +21,6 @@ export type CreateCommunityInput = {
 }
 type DisciplineInput = { target: string; revision: string; reason?: string }
 export type CommunityCommand =
-  | { kind: 'join'; profile: CuratedProfile }
-  | { kind: 'deactivate' }
-  | { kind: 'reactivate' }
-  | { kind: 'withdraw'; requestId: string }
   | { kind: 'approve'; requestId: string; revision: string }
   | ({ kind: 'suspend' } & DisciplineInput)
   | ({ kind: 'remove' } & DisciplineInput)

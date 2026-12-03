@@ -15,8 +15,12 @@ const operations = [
   {"group":1,"name":"readCommunityLanding","method":"GET","path":"/api/public/communities/:slug","params":true,"query":false,"body":false,"public":true},
   {"group":1,"name":"getPublicCommunityDirectory","method":"GET","path":"/api/public/communities/:slug/directory","params":true,"query":true,"body":false,"public":true},
   {"group":2,"name":"createCommunity","method":"POST","path":"/api/communities","params":false,"query":false,"body":true,"public":false},
-  {"group":2,"name":"joinCommunity","method":"POST","path":"/api/communities/:tenantId/commands","params":true,"query":false,"body":true,"public":false},
-  {"group":3,"name":"readOwnCommunityEntryRequest","method":"GET","path":"/api/communities/:tenantId/me/request","params":true,"query":false,"body":false,"public":false},
+  {"group":2,"name":"joinCommunity","method":"POST","path":"/api/communities/:tenantId/accounts/me/entry-request","params":true,"query":false,"body":true,"public":false},
+  {"group":2,"name":"withdrawCommunityEntryRequest","method":"DELETE","path":"/api/communities/:tenantId/accounts/me/entry-request","params":true,"query":true,"body":false,"public":false},
+  {"group":2,"name":"deactivateOwnCommunityAccount","method":"POST","path":"/api/communities/:tenantId/accounts/me/deactivate","params":true,"query":false,"body":false,"public":false},
+  {"group":2,"name":"reactivateOwnCommunityAccount","method":"POST","path":"/api/communities/:tenantId/accounts/me/reactivate","params":true,"query":false,"body":false,"public":false},
+  {"group":2,"name":"approveJoinCommunityRequest","method":"POST","path":"/api/communities/:tenantId/commands","params":true,"query":false,"body":true,"public":false},
+  {"group":3,"name":"readOwnCommunityEntryRequest","method":"GET","path":"/api/communities/:tenantId/accounts/me/entry-request","params":true,"query":false,"body":false,"public":false},
   {"group":3,"name":"reviewAccount","method":"GET","path":"/api/communities/:tenantId/accounts/:target/review","params":true,"query":false,"body":false,"public":false},
   {"group":3,"name":"staffCandidates","method":"GET","path":"/api/communities/:tenantId/staff-candidates","params":true,"query":true,"body":false,"public":false},
   {"group":3,"name":"pendingRequests","method":"GET","path":"/api/communities/:tenantId/activation-requests","params":true,"query":true,"body":false,"public":false},
@@ -47,10 +51,6 @@ const fullPermissions = Object.fromEntries(staffFlags.map(flag => [flag, false])
 const partialPermissions = { can_grant_staff: false }
 const discipline = { target: targetId, revision: actorId, reason: '' }
 const commandCases = [
-  ['joinCommunity', { kind: 'join', profile }, { profile: { ...profile, bio: 'b'.repeat(2001) } }, [profile]],
-  ['deactivateOwnCommunityAccount', { kind: 'deactivate' }, { requestId: targetId }, []],
-  ['reactivateOwnCommunityAccount', { kind: 'reactivate' }, { profile }, []],
-  ['withdrawCommunityEntryRequest', { kind: 'withdraw', requestId: targetId }, { requestId: undefined }, [targetId]],
   ['approveJoinCommunityRequest', { kind: 'approve', requestId: targetId, revision: actorId }, { revision: undefined }, [targetId, actorId]],
   ['suspendCommunityAccount', { kind: 'suspend', ...discipline }, { reason: false }, [discipline]],
   ['removeUserFromCommunity', { kind: 'remove', target: targetId, revision: actorId }, { target: 1 }, [{ ...discipline, reason: undefined }]],
@@ -82,6 +82,7 @@ function sample(schema, key = '') {
 function input(operation, method = operation.method) {
   const schema = contract(operation), params = schema.params ? sample(schema.params) : undefined
   const url = operation.path.replace(/:(\w+)/g, (_, name) => encodeURIComponent(params[name]))
+    + (operation.name === 'withdrawCommunityEntryRequest' ? '?requestId=' + targetId : '')
   return { method, url, headers: operation.public ? {} : authorization,
     ...(schema.body && { payload: sample(schema.body) }) }
 }
@@ -145,6 +146,18 @@ function checkCall(h, operation, request, query = {}) {
     assert.deepEqual(call.args, [...args, tenantId, request.payload.profile])
     return
   }
+  if (operation.name === 'approveJoinCommunityRequest') {
+    assert.deepEqual(call.args, [...args, tenantId, request.payload.requestId, request.payload.revision])
+    return
+  }
+  if (operation.name === 'withdrawCommunityEntryRequest') {
+    assert.deepEqual(call.args, [...args, tenantId, targetId])
+    return
+  }
+  if (['deactivateOwnCommunityAccount', 'reactivateOwnCommunityAccount'].includes(operation.name)) {
+    assert.deepEqual(call.args, [...args, tenantId])
+    return
+  }
   const schema = contract(operation)
   if (operation.params) args.push(sample(schema.params))
   if (operation.query) args.push(query)
@@ -159,9 +172,9 @@ function error(h, operation, response, status, code, head = false) {
 }
 
 test('community plugins register each migrated operation exactly once and dispatch only service inputs', async t => {
-  assert.equal(operations.length, 29)
+  assert.equal(operations.length, 33)
   assert.equal(operations.filter(operation => operation.public).length, 3)
-  assert.equal(operations.filter(operation => !operation.public).length, 26)
+  assert.equal(operations.filter(operation => !operation.public).length, 30)
   assert.equal(operations.filter(operation => operation.method === 'GET').length, 20)
   const h = harness(t)
   await h.app.ready()
@@ -201,7 +214,7 @@ test('migrated routes validate before service calls and preserve public/protecte
   const h = harness(t)
   for (const operation of operations) {
     const request = input(operation), before = h.verified.length
-    error(h, operation, await h.app.inject({ ...request, url: request.url + '?forged_identity=1' }), 400, 'invalid_request')
+    error(h, operation, await h.app.inject({ ...request, url: request.url + (request.url.includes('?') ? '&' : '?') + 'forged_identity=1' }), 400, 'invalid_request')
     assert.equal(h.verified.length - before, operation.public ? 0 : 1)
     error(h, operation, await h.app.inject({ ...request, headers: { authorization: 'Bearer invalid' } }), 401, 'unauthenticated')
     if (operation.body) {
@@ -377,7 +390,7 @@ test('staff and participant services retain distinct projections and read/write 
 
 test('all paged/selective community operations forward validated nonempty query inputs unchanged', async t => {
   const h = harness(t)
-  for (const operation of operations.filter(operation => operation.query)) {
+  for (const operation of operations.filter(operation => operation.query && operation.name !== 'withdrawCommunityEntryRequest')) {
     const query = Object.fromEntries(Object.keys(contract(operation).querystring.properties).map(key => [key,
       key === 'limit' ? '2' : key === 'category' ? 'community_account' : ['after', 'target', 'eventId'].includes(key) ? targetId : 'opaque-cursor']))
     const request = input(operation)
@@ -423,7 +436,7 @@ test('member directory preserves nullable profile and staff role and projects re
 
 test('community command tags accept their own fields and reject invalid variants before dispatch', async t => {
   const h = harness(t)
-  const operation = operations.find(operation => operation.name === 'joinCommunity')
+  const operation = operations.find(operation => operation.name === 'approveJoinCommunityRequest')
   const request = input(operation)
   for (const [name, payload, invalid, args] of commandCases) {
     const dto = { outcome: 'accepted', tenantId }
@@ -436,7 +449,10 @@ test('community command tags accept their own fields and reject invalid variants
   }
   for (const payload of [
     { kind: 'unknown' },
-    { kind: 'join', profile: { displayName: 'Player', bio: null, hidden: true } },
+    { kind: 'join', profile },
+    { kind: 'withdraw', requestId: targetId },
+    { kind: 'deactivate' },
+    { kind: 'reactivate' },
     { kind: 'permissions', target: targetId, permissions: { can_grant_staff: true, unknown: false } },
     { kind: 'permissions', target: targetId, permissions: { can_grant_staff: 'true' } },
   ]) {
@@ -493,4 +509,53 @@ test('nullable staff fields preserve valid values, null, and legacy serializer b
     assert.equal(received.statusCode, 200, name)
     assert.deepEqual(received.json(), dto, name)
   }
+})
+test('joining uses the own entry-request resource without a command tag', async t => {
+  const h = harness(t)
+  const url = '/api/communities/' + tenantId + '/accounts/me/entry-request'
+  const dto = { outcome: 'pending', tenantId, requestId: targetId }
+  h.queue('joinCommunity', dto)
+  const response = await h.app.inject({ method: 'POST', url, headers: authorization, payload: { profile } })
+  assert.equal(response.statusCode, 200)
+  assert.deepEqual(response.json(), dto)
+  assert.deepEqual(h.calls.at(-1), { name: 'joinCommunity', args: [{ actorId, requestId: h.requests.at(-1).id }, tenantId, profile] })
+  for (const payload of [{ kind: 'join', profile }, { profile: { ...profile, bio: 'b'.repeat(2001) } },
+    { profile: { displayName: 'Player', bio: null, hidden: true } }, {}]) {
+    assert.equal((await h.app.inject({ method: 'POST', url, headers: authorization, payload })).statusCode, 400)
+  }
+})
+test('withdrawing uses a required exact request identifier and no command body', async t => {
+  const h = harness(t)
+  const url = '/api/communities/' + tenantId + '/accounts/me/entry-request'
+  const request = { method: 'DELETE', url: url + '?requestId=' + targetId, headers: authorization }
+  const dto = { outcome: 'community_join_withdrawn', tenantId }
+  h.queue('withdrawCommunityEntryRequest', dto)
+  const response = await h.app.inject(request)
+  assert.equal(response.statusCode, 200)
+  assert.deepEqual(response.json(), dto)
+  assert.deepEqual(h.calls.at(-1), { name: 'withdrawCommunityEntryRequest', args: [{ actorId, requestId: h.requests.at(-1).id }, tenantId, targetId] })
+  for (const invalid of [{ ...request, url }, { ...request, url: url + '?requestId=invalid' },
+    { ...request, url: request.url + '&requestId=' + actorId }, { ...request, payload: {} }]) {
+    assert.equal((await h.app.inject(invalid)).statusCode, 400)
+  }
+})
+test('deactivation and reactivation use dedicated bodyless POST requests', async t => {
+  const h = harness(t)
+  for (const [suffix, name] of [['deactivate', 'deactivateOwnCommunityAccount'], ['reactivate', 'reactivateOwnCommunityAccount']]) {
+    const request = { method: 'POST', url: '/api/communities/' + tenantId + '/accounts/me/' + suffix, headers: authorization }
+    const dto = { outcome: 'accepted', tenantId }
+    h.queue(name, dto)
+    const response = await h.app.inject(request)
+    assert.equal(response.statusCode, 200)
+    assert.deepEqual(response.json(), dto)
+    assert.deepEqual(h.calls.at(-1), { name, args: [{ actorId, requestId: h.requests.at(-1).id }, tenantId] })
+    assert.equal((await h.app.inject({ ...request, payload: {} })).statusCode, 400)
+  }
+})
+test('own entry request read replaces the retired request route', async t => {
+  const h = harness(t)
+  const url = '/api/communities/' + tenantId + '/accounts/me/entry-request'
+  h.queue('readOwnCommunityEntryRequest', { request: null })
+  assert.deepEqual((await h.app.inject({ url, headers: authorization })).json(), { request: null })
+  assert.equal((await h.app.inject({ url: '/api/communities/' + tenantId + '/me/request', headers: authorization })).statusCode, 404)
 })
