@@ -345,7 +345,7 @@ test('directory and exact facts retain ordered projections and bound parameters'
 test('staff and participant services retain distinct projections and read/write denial mappings', async t => {
   const h = createHttpHarness(t)
   const operation = operations.find(operation => operation.name === 'approveJoinCommunityRequest')
-  const [,, , , staffPage, staffRecord, participantPage, participantRecord] = contract(operation).response[200].anyOf
+  const [, , , , , , , , staffPage, staffRecord, participantPage, participantRecord] = contract(operation).response[200].anyOf
   for (const [kind, schema] of [['listStaff', staffPage], ['readStaff', staffRecord], ['listParticipantPermissions', participantPage], ['readParticipantPermissions', participantRecord]]) {
     const dto = sample(schema), list = kind.startsWith('list')
     const queryStart = h.queries.length

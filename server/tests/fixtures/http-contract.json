@@ -4668,23 +4668,6 @@
           {
             "additionalProperties": false,
             "properties": {
-              "after": {
-                "format": "uuid",
-                "type": "string"
-              },
-              "kind": {
-                "const": "listEntryRequests",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "properties": {
               "kind": {
                 "const": "reviewAccount",
                 "type": "string"
@@ -4720,119 +4703,12 @@
           {
             "additionalProperties": false,
             "properties": {
-              "cursor": {
-                "maxLength": 1024,
-                "minLength": 1,
-                "type": "string"
-              },
-              "kind": {
-                "const": "listStaff",
-                "type": "string"
-              },
-              "limit": {
-                "pattern": "^(100|[1-9][0-9]?)$",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "properties": {
-              "kind": {
-                "const": "readStaff",
-                "type": "string"
-              },
-              "userId": {
+              "after": {
                 "format": "uuid",
                 "type": "string"
-              }
-            },
-            "required": [
-              "kind",
-              "userId"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "properties": {
-              "cursor": {
-                "maxLength": 1024,
-                "minLength": 1,
-                "type": "string"
               },
               "kind": {
-                "const": "listParticipantPermissions",
-                "type": "string"
-              },
-              "limit": {
-                "pattern": "^(100|[1-9][0-9]?)$",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "properties": {
-              "kind": {
-                "const": "readParticipantPermissions",
-                "type": "string"
-              },
-              "userId": {
-                "format": "uuid",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind",
-              "userId"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "properties": {
-              "can_post_public_events": {
-                "type": "boolean"
-              },
-              "kind": {
-                "const": "updateParticipantPermissions",
-                "type": "string"
-              },
-              "userId": {
-                "format": "uuid",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind",
-              "userId",
-              "can_post_public_events"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "properties": {
-              "cursor": {
-                "maxLength": 1024,
-                "minLength": 1,
-                "type": "string"
-              },
-              "kind": {
-                "const": "listAccounts",
-                "type": "string"
-              },
-              "limit": {
-                "pattern": "^(100|[1-9][0-9]?)$",
+                "const": "listEntryRequests",
                 "type": "string"
               }
             },
@@ -4975,6 +4851,130 @@
           {
             "additionalProperties": false,
             "properties": {
+              "cursor": {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "const": "listAccounts",
+                "type": "string"
+              },
+              "limit": {
+                "pattern": "^(100|[1-9][0-9]?)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "cursor": {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "const": "listStaff",
+                "type": "string"
+              },
+              "limit": {
+                "pattern": "^(100|[1-9][0-9]?)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "readStaff",
+                "type": "string"
+              },
+              "userId": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "userId"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "cursor": {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "const": "listParticipantPermissions",
+                "type": "string"
+              },
+              "limit": {
+                "pattern": "^(100|[1-9][0-9]?)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "readParticipantPermissions",
+                "type": "string"
+              },
+              "userId": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "userId"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "can_post_public_events": {
+                "type": "boolean"
+              },
+              "kind": {
+                "const": "updateParticipantPermissions",
+                "type": "string"
+              },
+              "userId": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "userId",
+              "can_post_public_events"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
               "category": {
                 "enum": [
                   "community_account",
@@ -5056,6 +5056,112 @@
               "required": [
                 "outcome",
                 "tenantId"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "revision": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "standing": {
+                  "enum": [
+                    "pending",
+                    "approved",
+                    "suspended",
+                    "inactive"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "standing",
+                "revision"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "next": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "rows": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "display_name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "staff_role": {
+                        "enum": [
+                          "owner",
+                          "admin",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "staff_status": {
+                        "enum": [
+                          "active",
+                          "paused",
+                          "revoked",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "standing": {
+                        "const": "approved",
+                        "type": "string"
+                      },
+                      "tenant_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "user_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "tenant_id",
+                      "user_id",
+                      "standing",
+                      "display_name",
+                      "staff_role",
+                      "staff_status"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "rows",
+                "next"
               ],
               "type": "object"
             },
@@ -5159,23 +5265,239 @@
             {
               "additionalProperties": false,
               "properties": {
-                "revision": {
+                "city": {
+                  "anyOf": [
+                    {
+                      "maxLength": 120,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "country_code": {
+                  "pattern": "^[A-Z]{2}$",
+                  "type": "string"
+                },
+                "created_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "created_by": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "id": {
                   "format": "uuid",
                   "type": "string"
                 },
-                "standing": {
+                "name": {
+                  "maxLength": 120,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "operational_status": {
                   "enum": [
-                    "pending",
-                    "approved",
-                    "suspended",
-                    "inactive"
+                    "active",
+                    "archived"
                   ],
                   "type": "string"
+                },
+                "slug": {
+                  "maxLength": 63,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "state_province": {
+                  "anyOf": [
+                    {
+                      "maxLength": 120,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "timezone": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "updated_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "updated_by": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
-                "standing",
-                "revision"
+                "id",
+                "slug",
+                "name",
+                "country_code",
+                "state_province",
+                "city",
+                "timezone",
+                "operational_status",
+                "created_at",
+                "updated_at",
+                "created_by",
+                "updated_by"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "allow_public_directory_visibility": {
+                  "type": "boolean"
+                },
+                "auto_approve_users": {
+                  "type": "boolean"
+                },
+                "created_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "created_by": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "pause_community_events": {
+                  "type": "boolean"
+                },
+                "tenant_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "updated_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "updated_by": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "tenant_id",
+                "auto_approve_users",
+                "pause_community_events",
+                "allow_public_directory_visibility",
+                "created_at",
+                "updated_at",
+                "created_by",
+                "updated_by"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "rows": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "content_key": {
+                        "enum": [
+                          "community.hero.eyebrow",
+                          "community.hero.heading",
+                          "community.hero.description",
+                          "community.welcome.eyebrow",
+                          "community.welcome.heading",
+                          "community.welcome.body",
+                          "community.welcome.emphasis"
+                        ],
+                        "type": "string"
+                      },
+                      "created_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "created_by": {
+                        "anyOf": [
+                          {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "tenant_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "text_value": {
+                        "maxLength": 2000,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "updated_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "updated_by": {
+                        "anyOf": [
+                          {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "tenant_id",
+                      "content_key",
+                      "text_value",
+                      "created_at",
+                      "updated_at",
+                      "created_by",
+                      "updated_by"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "rows"
               ],
               "type": "object"
             },
@@ -5185,7 +5507,6 @@
                 "next": {
                   "anyOf": [
                     {
-                      "format": "uuid",
                       "type": "string"
                     },
                     {
@@ -5197,9 +5518,14 @@
                   "items": {
                     "additionalProperties": false,
                     "properties": {
-                      "display_name": {
+                      "created_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "created_by": {
                         "anyOf": [
                           {
+                            "format": "uuid",
                             "type": "string"
                           },
                           {
@@ -5207,36 +5533,47 @@
                           }
                         ]
                       },
-                      "staff_role": {
-                        "enum": [
-                          "owner",
-                          "admin",
-                          null
-                        ],
-                        "type": [
-                          "string",
-                          "null"
+                      "first_approved_at": {
+                        "anyOf": [
+                          {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
                         ]
                       },
-                      "staff_status": {
-                        "enum": [
-                          "active",
-                          "paused",
-                          "revoked",
-                          null
-                        ],
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                      "has_disciplinary_restriction": {
+                        "type": "boolean"
                       },
                       "standing": {
-                        "const": "approved",
+                        "enum": [
+                          "pending",
+                          "approved",
+                          "suspended",
+                          "inactive"
+                        ],
                         "type": "string"
                       },
                       "tenant_id": {
                         "format": "uuid",
                         "type": "string"
+                      },
+                      "updated_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "updated_by": {
+                        "anyOf": [
+                          {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "user_id": {
                         "format": "uuid",
@@ -5247,9 +5584,12 @@
                       "tenant_id",
                       "user_id",
                       "standing",
-                      "display_name",
-                      "staff_role",
-                      "staff_status"
+                      "first_approved_at",
+                      "has_disciplinary_restriction",
+                      "created_at",
+                      "updated_at",
+                      "created_by",
+                      "updated_by"
                     ],
                     "type": "object"
                   },
@@ -5659,346 +5999,6 @@
                 "created_by",
                 "updated_by",
                 "can_post_public_events"
-              ],
-              "type": "object"
-            },
-            {
-              "additionalProperties": false,
-              "properties": {
-                "next": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "rows": {
-                  "items": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "created_at": {
-                        "format": "date-time",
-                        "type": "string"
-                      },
-                      "created_by": {
-                        "anyOf": [
-                          {
-                            "format": "uuid",
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "first_approved_at": {
-                        "anyOf": [
-                          {
-                            "format": "date-time",
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "has_disciplinary_restriction": {
-                        "type": "boolean"
-                      },
-                      "standing": {
-                        "enum": [
-                          "pending",
-                          "approved",
-                          "suspended",
-                          "inactive"
-                        ],
-                        "type": "string"
-                      },
-                      "tenant_id": {
-                        "format": "uuid",
-                        "type": "string"
-                      },
-                      "updated_at": {
-                        "format": "date-time",
-                        "type": "string"
-                      },
-                      "updated_by": {
-                        "anyOf": [
-                          {
-                            "format": "uuid",
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "user_id": {
-                        "format": "uuid",
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "tenant_id",
-                      "user_id",
-                      "standing",
-                      "first_approved_at",
-                      "has_disciplinary_restriction",
-                      "created_at",
-                      "updated_at",
-                      "created_by",
-                      "updated_by"
-                    ],
-                    "type": "object"
-                  },
-                  "type": "array"
-                }
-              },
-              "required": [
-                "rows",
-                "next"
-              ],
-              "type": "object"
-            },
-            {
-              "additionalProperties": false,
-              "properties": {
-                "city": {
-                  "anyOf": [
-                    {
-                      "maxLength": 120,
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "country_code": {
-                  "pattern": "^[A-Z]{2}$",
-                  "type": "string"
-                },
-                "created_at": {
-                  "format": "date-time",
-                  "type": "string"
-                },
-                "created_by": {
-                  "anyOf": [
-                    {
-                      "format": "uuid",
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "id": {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                "name": {
-                  "maxLength": 120,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "operational_status": {
-                  "enum": [
-                    "active",
-                    "archived"
-                  ],
-                  "type": "string"
-                },
-                "slug": {
-                  "maxLength": 63,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "state_province": {
-                  "anyOf": [
-                    {
-                      "maxLength": 120,
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "timezone": {
-                  "maxLength": 128,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "updated_at": {
-                  "format": "date-time",
-                  "type": "string"
-                },
-                "updated_by": {
-                  "anyOf": [
-                    {
-                      "format": "uuid",
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              },
-              "required": [
-                "id",
-                "slug",
-                "name",
-                "country_code",
-                "state_province",
-                "city",
-                "timezone",
-                "operational_status",
-                "created_at",
-                "updated_at",
-                "created_by",
-                "updated_by"
-              ],
-              "type": "object"
-            },
-            {
-              "additionalProperties": false,
-              "properties": {
-                "allow_public_directory_visibility": {
-                  "type": "boolean"
-                },
-                "auto_approve_users": {
-                  "type": "boolean"
-                },
-                "created_at": {
-                  "format": "date-time",
-                  "type": "string"
-                },
-                "created_by": {
-                  "anyOf": [
-                    {
-                      "format": "uuid",
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "pause_community_events": {
-                  "type": "boolean"
-                },
-                "tenant_id": {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                "updated_at": {
-                  "format": "date-time",
-                  "type": "string"
-                },
-                "updated_by": {
-                  "anyOf": [
-                    {
-                      "format": "uuid",
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              },
-              "required": [
-                "tenant_id",
-                "auto_approve_users",
-                "pause_community_events",
-                "allow_public_directory_visibility",
-                "created_at",
-                "updated_at",
-                "created_by",
-                "updated_by"
-              ],
-              "type": "object"
-            },
-            {
-              "additionalProperties": false,
-              "properties": {
-                "rows": {
-                  "items": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "content_key": {
-                        "enum": [
-                          "community.hero.eyebrow",
-                          "community.hero.heading",
-                          "community.hero.description",
-                          "community.welcome.eyebrow",
-                          "community.welcome.heading",
-                          "community.welcome.body",
-                          "community.welcome.emphasis"
-                        ],
-                        "type": "string"
-                      },
-                      "created_at": {
-                        "format": "date-time",
-                        "type": "string"
-                      },
-                      "created_by": {
-                        "anyOf": [
-                          {
-                            "format": "uuid",
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "tenant_id": {
-                        "format": "uuid",
-                        "type": "string"
-                      },
-                      "text_value": {
-                        "maxLength": 2000,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "updated_at": {
-                        "format": "date-time",
-                        "type": "string"
-                      },
-                      "updated_by": {
-                        "anyOf": [
-                          {
-                            "format": "uuid",
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      }
-                    },
-                    "required": [
-                      "tenant_id",
-                      "content_key",
-                      "text_value",
-                      "created_at",
-                      "updated_at",
-                      "created_by",
-                      "updated_by"
-                    ],
-                    "type": "object"
-                  },
-                  "type": "array"
-                }
-              },
-              "required": [
-                "rows"
               ],
               "type": "object"
             },

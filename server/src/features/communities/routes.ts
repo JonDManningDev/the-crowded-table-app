@@ -51,6 +51,7 @@ export const communityRoutes: FastifyPluginAsyncTypebox<{ service: ProtectedComm
     const command = request.body
     const result = await (async () => {
       switch (command.kind) {
+        // Creation and lifecycle
         case 'approveJoinRequest':
           return service.approveJoinCommunityRequest(context, tenantId, command.requestId, command.revision)
         case 'suspendAccount':
@@ -73,8 +74,7 @@ export const communityRoutes: FastifyPluginAsyncTypebox<{ service: ProtectedComm
           return service.archiveCommunity(context, tenantId)
         case 'restoreCommunity':
           return service.restoreCommunity(context, tenantId)
-        case 'listEntryRequests':
-          return service.pendingRequests(context, { tenantId }, { after: command.after })
+        // Requests and reviews
         case 'reviewAccount': {
           try {
             const reviewed = await service.reviewAccount(context, { tenantId, target: command.target })
@@ -87,18 +87,9 @@ export const communityRoutes: FastifyPluginAsyncTypebox<{ service: ProtectedComm
         }
         case 'listStaffCandidates':
           return service.staffCandidates(context, { tenantId }, { after: command.after })
-        case 'listStaff':
-          return service.listStaff(context, { tenantId }, { cursor: command.cursor, limit: command.limit })
-        case 'readStaff':
-          return service.readStaff(context, { tenantId, userId: command.userId })
-        case 'listParticipantPermissions':
-          return service.listParticipantPermissions(context, { tenantId }, { cursor: command.cursor, limit: command.limit })
-        case 'readParticipantPermissions':
-          return service.readParticipantPermissions(context, { tenantId, userId: command.userId })
-        case 'updateParticipantPermissions':
-          return service.saveParticipantPermissions(context, { tenantId, userId: command.userId }, { can_post_public_events: command.can_post_public_events })
-        case 'listAccounts':
-          return service.ownerAccounts(context, { tenantId }, { cursor: command.cursor, limit: command.limit })
+        case 'listEntryRequests':
+          return service.pendingRequests(context, { tenantId }, { after: command.after })
+        // Configuration and copy
         case 'updateDetails': {
           const { name, country_code, state_province, city, timezone } = command
           return service.saveDetails(context, { tenantId }, {
@@ -121,6 +112,21 @@ export const communityRoutes: FastifyPluginAsyncTypebox<{ service: ProtectedComm
           return service.saveCopy(context, { tenantId, contentKey: command.contentKey }, { text_value: command.text_value })
         case 'deleteCopy':
           return service.deleteCopy(context, { tenantId, contentKey: command.contentKey })
+        // Directories and account facts
+        case 'listAccounts':
+          return service.ownerAccounts(context, { tenantId }, { cursor: command.cursor, limit: command.limit })
+        // Staff and participant permissions
+        case 'listStaff':
+          return service.listStaff(context, { tenantId }, { cursor: command.cursor, limit: command.limit })
+        case 'readStaff':
+          return service.readStaff(context, { tenantId, userId: command.userId })
+        case 'listParticipantPermissions':
+          return service.listParticipantPermissions(context, { tenantId }, { cursor: command.cursor, limit: command.limit })
+        case 'readParticipantPermissions':
+          return service.readParticipantPermissions(context, { tenantId, userId: command.userId })
+        case 'updateParticipantPermissions':
+          return service.saveParticipantPermissions(context, { tenantId, userId: command.userId }, { can_post_public_events: command.can_post_public_events })
+        // Audit history
         case 'audit': {
           const { target, category, eventId, cursor, limit } = command
           return service.history(context, { tenantId }, { target, category, eventId, cursor, limit })
@@ -159,7 +165,7 @@ export const communityRoutes: FastifyPluginAsyncTypebox<{ service: ProtectedComm
   routes.get("/api/communities/:tenantId/directory", { schema: schemas.memberDirectorySchema }, request => service.memberDirectory(getAuthenticatedContext(request), request.params, request.query))
   routes.get("/api/communities/:tenantId/accounts/:userId", { schema: schemas.accountFactsSchema }, request => service.accountFacts(getAuthenticatedContext(request), request.params))
 
-  // Self-service participant permissions
+  // Staff and participant permissions
   routes.get("/api/communities/:tenantId/accounts/me/permissions", { schema: schemas.readOwnParticipantPermissionsSchema }, request => service.readOwnParticipantPermissions(getAuthenticatedContext(request), request.params))
 
 }

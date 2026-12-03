@@ -525,6 +525,7 @@ const historyResponse = Type.Object(
   { additionalProperties: false })
 
 export const staffCommandResponses = {
+  // Creation and lifecycle
   approveJoinRequest: commandResponse,
   suspendAccount: commandResponse,
   removeUserFromCommunity: commandResponse,
@@ -536,25 +537,31 @@ export const staffCommandResponses = {
   updateStaffPermissions: commandResponse,
   archiveCommunity: commandResponse,
   restoreCommunity: commandResponse,
-  listEntryRequests: entryRequestsResponse,
+  // Requests and reviews
   reviewAccount: reviewAccountResponse,
   listStaffCandidates: staffCandidatesResponse,
+  listEntryRequests: entryRequestsResponse,
+  // Configuration and copy
+  updateDetails: detailsResponse,
+  updateSettings: settingsResponse,
+  saveCopy: copyResponse,
+  deleteCopy: copyResponse,
+  // Directories and account facts
+  listAccounts: ownerAccountsResponse,
+  // Staff and participant permissions
   listStaff: staffPageResponse,
   readStaff: staffRecord,
   listParticipantPermissions: participantPageResponse,
   readParticipantPermissions: participantPermissions,
   updateParticipantPermissions: participantPermissions,
-  listAccounts: ownerAccountsResponse,
-  updateDetails: detailsResponse,
-  updateSettings: settingsResponse,
-  saveCopy: copyResponse,
-  deleteCopy: copyResponse,
+  // Audit history
   audit: historyResponse,
 } as const
 
 export const executeStaffCommandSchema = {
   params: tenantParams,
   body: Type.Union([
+    // Creation and lifecycle
     Type.Object({ kind: Type.Literal('approveJoinRequest'), requestId: uuid, revision: uuid }, { additionalProperties: false }),
     Type.Object({ kind: Type.Literal('suspendAccount'), target: uuid, revision: uuid, reason: commandReason }, { additionalProperties: false }),
     Type.Object({ kind: Type.Literal('removeUserFromCommunity'), target: uuid, revision: uuid, reason: commandReason }, { additionalProperties: false }),
@@ -566,24 +573,29 @@ export const executeStaffCommandSchema = {
     Type.Object({ kind: Type.Literal('updateStaffPermissions'), target: uuid, permissions: Type.Partial(staffPermissions, { additionalProperties: false, required: [], minProperties: 1 }), }, { additionalProperties: false }),
     Type.Object({ kind: Type.Literal('archiveCommunity') }, { additionalProperties: false }),
     Type.Object({ kind: Type.Literal('restoreCommunity') }, { additionalProperties: false }),
-    Type.Object({ kind: Type.Literal('listEntryRequests'), ...requestPageQuery.properties }, { additionalProperties: false }),
+    // Requests and reviews
     Type.Object({ kind: Type.Literal('reviewAccount'), target: uuid }, { additionalProperties: false }),
     Type.Object({ kind: Type.Literal('listStaffCandidates'), ...requestPageQuery.properties }, { additionalProperties: false }),
+    Type.Object({ kind: Type.Literal('listEntryRequests'), ...requestPageQuery.properties }, { additionalProperties: false }),
+    // Configuration and copy
+    Type.Object({ kind: Type.Literal('updateDetails'), ...detailEdits.properties }, { additionalProperties: false, minProperties: 2 }),
+    Type.Object({ kind: Type.Literal('updateSettings'), ...settingEdits.properties }, { additionalProperties: false, minProperties: 2 }),
+    Type.Object({ kind: Type.Literal('saveCopy'), contentKey: copyKey, text_value: publicCopy.text_value }, { additionalProperties: false }),
+    Type.Object({ kind: Type.Literal('deleteCopy'), contentKey: copyKey }, { additionalProperties: false }),
+    // Directories and account facts
+    Type.Object({ kind: Type.Literal('listAccounts'), ...paging }, { additionalProperties: false }),
+    // Staff and participant permissions
     Type.Object({ kind: Type.Literal('listStaff'), ...recordQuery.properties }, { additionalProperties: false }),
     Type.Object({ kind: Type.Literal('readStaff'), userId: uuid }, { additionalProperties: false }),
     Type.Object({ kind: Type.Literal('listParticipantPermissions'), ...recordQuery.properties }, { additionalProperties: false }),
     Type.Object({ kind: Type.Literal('readParticipantPermissions'), userId: uuid }, { additionalProperties: false }),
     Type.Object({ kind: Type.Literal('updateParticipantPermissions'), userId: uuid, can_post_public_events: Type.Boolean() }, { additionalProperties: false }),
-    Type.Object({ kind: Type.Literal('listAccounts'), ...paging }, { additionalProperties: false }),
-    Type.Object({ kind: Type.Literal('updateDetails'), ...detailEdits.properties }, { additionalProperties: false, minProperties: 2 }),
-    Type.Object({ kind: Type.Literal('updateSettings'), ...settingEdits.properties }, { additionalProperties: false, minProperties: 2 }),
-    Type.Object({ kind: Type.Literal('saveCopy'), contentKey: copyKey, text_value: publicCopy.text_value }, { additionalProperties: false }),
-    Type.Object({ kind: Type.Literal('deleteCopy'), contentKey: copyKey }, { additionalProperties: false }),
+    // Audit history
     Type.Object({ kind: Type.Literal('audit'), ...historyQuery.properties }, { additionalProperties: false }),
   ]),
   querystring: emptyQuery,
   response: {
-    200: Type.Union([commandResponse, entryRequestsResponse, reviewAccountResponse, staffCandidatesResponse, staffPageResponse, staffRecord, participantPageResponse, participantPermissions, ownerAccountsResponse, detailsResponse, settingsResponse, copyResponse, historyResponse]),
+    200: Type.Union([commandResponse, reviewAccountResponse, staffCandidatesResponse, entryRequestsResponse, detailsResponse, settingsResponse, copyResponse, ownerAccountsResponse, staffPageResponse, staffRecord, participantPageResponse, participantPermissions, historyResponse]),
     400: errorResponse,
     401: errorResponse,
     403: errorResponse,

@@ -162,3 +162,40 @@ it('sends roster, configuration and audit commands and handles their distinct re
   send.mockResolvedValueOnce(Response.json(roster))
   await expect(sendStaffCommand('viewer', 'tenant', { kind: 'deleteCopy', contentKey: 'community.hero.heading' })).rejects.toThrow('Invalid command response')
 })
+
+it('rejects participant permission records without the required attribution', async () => {
+  send.mockResolvedValueOnce(Response.json({ tenant_id: 'tenant', user_id: 'member', can_post_public_events: true }))
+  await expect(sendStaffCommand('viewer', 'tenant', { kind: 'readParticipantPermissions', userId: 'member' })).rejects.toThrow('Invalid command response')
+})
+
+it('validates all fields of a nonempty entry-request page', async () => {
+  const request = { id: 'request', kind: 'join', user_id: 'member', requested_at: '2026-12-03T00:00:00Z', revision: 'revision',
+    standing: 'pending', first_approved_at: null, has_disciplinary_restriction: false, display_name: 'Player' }
+  const requestPage = { rows: [request], next: 'next' }
+  send.mockResolvedValueOnce(Response.json(requestPage))
+  expect(await sendStaffCommand('viewer', 'tenant', { kind: 'listEntryRequests' })).toEqual(requestPage)
+  send.mockResolvedValueOnce(Response.json({ rows: [{ ...request, revision: undefined }], next: null }))
+  await expect(sendStaffCommand('viewer', 'tenant', { kind: 'listEntryRequests' })).rejects.toThrow('Invalid command response')
+})
+
+it('rejects invalid literal values, incomplete results, and non-object payloads', async () => {
+  const metadata = { tenant_id: 'tenant', user_id: 'member', created_at: '2026-12-03T00:00:00Z', updated_at: '2026-12-03T00:00:00Z', created_by: null, updated_by: null }
+  const cases = [
+    [{ kind: 'readStaff', userId: 'member' }, { ...metadata, role: ['admin'], status: 'active', ...Object.fromEntries(staffFlags.map(flag => [flag, false])) }],
+    [{ kind: 'listStaffCandidates' }, { rows: [{ ...metadata, standing: 'approved', display_name: null, staff_role: null, staff_status: ['active'] }], next: null }],
+    [{ kind: 'listAccounts' }, { rows: [{ ...metadata, standing: 'approved', first_approved_at: null, has_disciplinary_restriction: false, updated_at: undefined }], next: null }],
+    [{ kind: 'updateDetails', city: null }, { id: 'tenant', name: 'Community' }],
+    [{ kind: 'updateSettings', auto_approve_users: false }, { tenant_id: 'tenant', auto_approve_users: false, pause_community_events: false, allow_public_directory_visibility: true }],
+    [{ kind: 'deleteCopy', contentKey: 'community.hero.heading' }, { rows: [{ ...metadata, content_key: 'unknown', text_value: 'Heading' }] }],
+    [{ kind: 'audit' }, { rows: [{ ...metadata, id: 'event', action: 'tenants.update', operation_id: 'operation', target_user_id: null,
+      content_key: null, reason: null, details: {}, categories: ['unknown'] }], next: null }],
+    [{ kind: 'archiveCommunity' }, { tenantId: 'tenant', outcome: 'archived', revision: 2 }],
+    [{ kind: 'reviewAccount', target: 'member' }, null],
+  ] as const
+  for (const [input, result] of cases) {
+    send.mockResolvedValueOnce(Response.json(result))
+    await expect(sendStaffCommand('viewer', 'tenant', input)).rejects.toThrow('Invalid command response')
+  }
+  send.mockResolvedValueOnce(Response.json({ code: 'state_conflict' }, { status: 409 }))
+  await expect(sendStaffCommand('viewer', 'tenant', { kind: 'restoreCommunity' })).rejects.toMatchObject({ code: 'state_conflict' })
+})
