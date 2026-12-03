@@ -14,7 +14,7 @@ Lastly, threaded throughout the app is the **Discussions** feature. This include
 
 ## Current Status
 
-**Last Updated**: December 2, 2026 at 1:53 PM
+**Last Updated**: December 3, 2026 at 1:44 PM
 
 Some mocked behavior from the original demo still exists. The current focus is polishing up the current code of the API layer and establishing related expectations and verification structures to improve agentic code quality going forward. This should reduce rework and simultaneously increase development speed. Following this QA and training pass, I will return to building out the remaining user_accounts screens and then proceed to the Events and Tables features, with their corresponding slices of the Communities feature.
 
@@ -119,14 +119,7 @@ Supplying the authorization and service layers are typical TypeScript types from
 
 ## API Documentation
 
-The Fastify API handles application data. Authentication itself (including registration, login and password recovery) is handled through Supabase Auth. All application API endpoints require a valid Supabase access token in the `Authorization: Bearer <token>` header, except for the three public community endpoints listed below and health checks. The public community endpoints accept an optional access token, but reject an invalid token if one is supplied. Health checks do not require authentication. Protected operations are subject to the relevant authorization rules, documented in the [intended access matrix](docs/16-intended-access-matrix.md).
-
-In local development, the API is available at `http://127.0.0.1:3001`, and Vite proxies requests under `/api` to that address. **The endpoint inventory below is implemented and locally verified.** The completed route reorganization has 32 explicitly registered HTTP operations (20 GET, five POST, three PUT, two PATCH and two DELETE) and an automatic `HEAD` route for each of the 20 `GET` routes. See the [accepted route design](docs/34-community-api-route-reorganization-spec.md) and [integrated verification record](docs/12-implementation-status.md#complete-api-route-reorganization--issue-37). Hosted deployment has not started. For path parameters, query parameters, JSON request bodies and response schemas, see the feature's route and TypeBox schema files:
-
-- Communities: [`routes.ts`](server/src/features/communities/routes.ts) and [`json-schema.ts`](server/src/features/communities/json-schema.ts).
-- User Accounts: [`routes.ts`](server/src/features/user-accounts/routes.ts) and [`json-schema.ts`](server/src/features/user-accounts/json-schema.ts).
-
-Application errors use a JSON response containing `code` and `requestId`. In particular, HTTP 409 with `code: "state_conflict"` means the requested operation is incompatible with the current state; it does not necessarily indicate that a previously valid request became stale.
+The Fastify API handles application data. Authentication itself (including registration, login and password recovery) is handled through Supabase Auth. All application API endpoints require a valid Supabase access token in the `Authorization: Bearer <token>` header, except for the three public community endpoints listed below and health checks.
 
 ### Communities
 
@@ -278,7 +271,3 @@ For focused verification:
 - `npm run test:standards -w server` — Server coding and architectural standards tests.
 - `npm run test:local -w server` — Local API integration tests (requires the configured local stack).
 - `npm run verify:types` — Verify checked-in generated database types against the local schema. Use `npm run regen:types` after intentional schema changes.
-
-The retained auth-optimization, tenant-setup and audit-latency comparison scripts are historical experiments, not current-interface regression clients. Reproduce their measurements from the paired source revisions and schema/workload manifests recorded in the [auth optimization](docs/research/auth-transaction-optimization.md), [tenant setup](docs/research/tenant-setup-benchmark-plan.md) and [audit latency](docs/research/audit-latency-comparison.md) records; do not run their historical HTTP workloads against the reorganized API or reinterpret their recorded evidence.
-
-Passing CI does not replace real-database, migration replay/upgrade, authorization, concurrency or browser checks required by an implementation specification. See the [implementation status](docs/12-implementation-status.md) for recorded verification results, the [Supabase README](supabase/README.md#local-development) for database tooling, and the [Windows verification guide](docs/agents/windows-verification.md) for PowerShell and sandbox troubleshooting.
