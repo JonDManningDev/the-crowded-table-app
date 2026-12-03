@@ -146,8 +146,6 @@ The Fastify API handles application data. Authentication itself (including regis
   - Participant permissions: `listParticipantPermissions`, `readParticipantPermissions`, `updateParticipantPermissions`.
   - Community administration: `updateDetails`, `updateSettings`, `saveCopy`, `deleteCopy`, `archiveCommunity`, `restoreCommunity`, `audit`.
 
-All 25 command kinds are implemented. Each has its own required fields, return contract and staff or owner authorization requirements. See the [route reorganization specification](docs/34-community-api-route-reorganization-spec.md) for the mapping and authority boundaries.
-
 #### Profiles and Preferences
 
 - `GET /api/communities/:tenantId/accounts/:userId/profile` — Retrieve a specific user's community profile when visible to the requesting user.
