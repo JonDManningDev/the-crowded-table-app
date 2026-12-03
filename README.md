@@ -1,5 +1,35 @@
 # The Crowded Table
 
+## Document Contents
+
+- [Summary and Features](#summary-and-features)
+- [Current Status](#current-status)
+- [Tech Stack](#tech-stack)
+  - [Client](#client)
+  - [Server](#server)
+  - [Database](#database)
+  - [Authentication](#authentication)
+  - [Shared Development Tooling](#shared-development-tooling)
+- [Directory Structure](#directory-structure)
+  - [Top-level Folders](#top-level-folders)
+  - [Feature-oriented Organization](#feature-oriented-organization)
+    - [Client Pattern](#client-pattern)
+    - [Server Pattern](#server-pattern)
+- [API Documentation](#api-documentation)
+  - [Communities](#communities)
+    - [Public Access and Standing](#public-access-and-standing)
+    - [Creation and Self-service Lifecycle](#creation-and-self-service-lifecycle)
+    - [Staff Commands](#staff-commands)
+    - [Profiles and Preferences](#profiles-and-preferences)
+    - [Configuration and Page Content](#configuration-and-page-content)
+    - [Directories and Account Records](#directories-and-account-records)
+    - [Self-service Participant Permissions](#self-service-participant-permissions)
+  - [User Accounts](#user-accounts)
+  - [Health](#health)
+- [User Views](#user-views)
+- [Local Installation Instructions](#local-installation-instructions)
+- [Verification](#verification)
+
 ## Summary and Features
 
 The Crowded Table is a web app that provides a platform for building, facilitating, and sharing in community through board games and other face-to-face activities. It is a digital tool designed to drive in-person human connection.
@@ -14,7 +44,7 @@ Lastly, threaded throughout the app is the **Discussions** feature. This include
 
 ## Current Status
 
-**Last Updated**: December 3, 2026 at 1:44 PM
+**Last Updated**: December 3, 2026 at 1:50 PM
 
 Some mocked behavior from the original demo still exists. The current focus is polishing up the current code of the API layer and establishing related expectations and verification structures to improve agentic code quality going forward. This should reduce rework and simultaneously increase development speed. Following this QA and training pass, I will return to building out the remaining user_accounts screens and then proceed to the Events and Tables features, with their corresponding slices of the Communities feature.
 
