@@ -61,14 +61,14 @@ try {
   assert.equal((await sql`select to_regprocedure('app_private.can_inspect_global_profile(uuid)') as fn`.execute(db)).rows[0].fn,null)
   const owner=await user(),viewer=await user(),target=await user(),stranger=await user(),pending=await user(),missing=await user()
   const prefix='Global-'+randomUUID()
-  for(const actor of [owner,viewer,target,stranger,pending]) await http(actor,'/api/me/profile','PUT',{display_name:prefix+' Same',bio:'Global biography'})
-  const prefs=(actor,discoverable,matchmaking=true)=>http(actor,'/api/me/preferences','PUT',{
+  for(const actor of [owner,viewer,target,stranger,pending]) await http(actor,'/api/user-accounts/me/profile','PUT',{display_name:prefix+' Same',bio:'Global biography'})
+  const prefs=(actor,discoverable,matchmaking=true)=>http(actor,'/api/user-accounts/me/preferences','PUT',{
     user_is_discoverable:discoverable,enable_matchmaking:matchmaking,allow_direct_messages:false})
-  const inspect=(actor,user,status=200)=>http(actor,'/api/profiles/'+user,'GET',undefined,status)
-  const search=(actor,q=prefix,suffix='',status=200)=>http(actor,'/api/profiles?q='+encodeURIComponent(q)+suffix,'GET',undefined,status)
-  const list=(actor,suffix='',status=200)=>http(actor,'/api/me/blocks'+suffix,'GET',undefined,status)
-  const block=(actor,user,status=200)=>http(actor,'/api/me/blocks/'+user,'PUT',{confirmed:true},status)
-  const unblock=(actor,user,status=200)=>http(actor,'/api/me/blocks/'+user,'DELETE',undefined,status)
+  const inspect=(actor,user,status=200)=>http(actor,'/api/user-accounts/profiles/'+user,'GET',undefined,status)
+  const search=(actor,q=prefix,suffix='',status=200)=>http(actor,'/api/user-accounts/profiles?q='+encodeURIComponent(q)+suffix,'GET',undefined,status)
+  const list=(actor,suffix='',status=200)=>http(actor,'/api/user-accounts/me/blocks'+suffix,'GET',undefined,status)
+  const block=(actor,user,status=200)=>http(actor,'/api/user-accounts/me/blocks/'+user,'PUT',{confirmed:true},status)
+  const unblock=(actor,user,status=200)=>http(actor,'/api/user-accounts/me/blocks/'+user,'DELETE',undefined,status)
   const expected=['user_id','display_name','bio','created_at','updated_at','created_by','updated_by'].sort()
   assert.equal((await search(viewer)).rows.length,5)
   assert.deepEqual(Object.keys(await inspect(viewer,target.id)).sort(),expected)
@@ -76,7 +76,7 @@ try {
   await inspect(viewer,missing.id,404);await inspect(viewer,randomUUID(),404)
   await prefs(viewer,false);await prefs(target,false)
   await inspect(viewer,viewer.id,404)
-  assert.equal((await http(viewer,'/api/me/profile')).profile.user_id,viewer.id)
+  assert.equal((await http(viewer,'/api/user-accounts/me/profile')).profile.user_id,viewer.id)
   const ownContext={actorId:viewer.id,requestId:randomUUID()}
   await assert.rejects(readOtherGlobalProfile(db,ownContext,viewer.id),error=>error.statusCode===404 && error.message==='missing')
   assert.equal((await readOwnGlobalProfile(db,ownContext)).profile.user_id,viewer.id)
@@ -84,7 +84,7 @@ try {
   assert.equal((await search(viewer)).rows.length,3)
   const first=await community(owner),second=await community(owner),other=await community(stranger)
   const cmd=(actor,tenant,body,status=200)=>http(actor,'/api/communities/'+tenant+'/commands','POST',body,status)
-  const sharing=(actor,tenant,value)=>http(actor,'/api/communities/'+tenant+'/me/preferences','PATCH',{show_global_profile:value})
+  const sharing=(actor,tenant,value)=>http(actor,'/api/communities/'+tenant+'/accounts/me/preferences','PATCH',{show_global_profile:value})
   for(const tenant of [first,second]) {
     await http(owner,'/api/communities/'+tenant+'/settings','PATCH',{auto_approve_users:true})
     for(const actor of [viewer,target]) await cmd(actor,tenant,{kind:'join',profile:{displayName:'Community identity',bio:'Independent biography'}})
@@ -187,14 +187,14 @@ try {
   await sharing(target,second,true)
   for(const body of [{confirmed:false},{},{confirmed:true,source:{kind:'global_profile'}},
     {confirmed:true,blocker_user_id:stranger.id}]) {
-    await http(viewer,'/api/me/blocks/'+target.id,'PUT',body,400)
+    await http(viewer,'/api/user-accounts/me/blocks/'+target.id,'PUT',body,400)
   }
-  await http(viewer,'/api/profiles/'+target.id+'?source_id='+first,'GET',undefined,400)
-  for(const path of ['/api/profiles','/api/profiles/'+target.id,'/api/me/blocks']) await http(null,path,'GET',undefined,401)
-  await http(null,'/api/me/blocks/'+target.id,'PUT',{confirmed:true},401)
-  await http({token:'bad'},'/api/profiles','GET',undefined,401)
+  await http(viewer,'/api/user-accounts/profiles/'+target.id+'?source_id='+first,'GET',undefined,400)
+  for(const path of ['/api/user-accounts/profiles','/api/user-accounts/profiles/'+target.id,'/api/user-accounts/me/blocks']) await http(null,path,'GET',undefined,401)
+  await http(null,'/api/user-accounts/me/blocks/'+target.id,'PUT',{confirmed:true},401)
+  await http({token:'bad'},'/api/user-accounts/profiles','GET',undefined,401)
   await search(viewer,prefix,'&limit=101',400);await list(viewer,'?q=test',400)
-  await http(stranger,'/api/me/profile','PUT',{display_name:prefix+' %_needle',bio:null})
+  await http(stranger,'/api/user-accounts/me/profile','PUT',{display_name:prefix+' %_needle',bio:null})
   assert.equal((await search(viewer,'%_needle')).rows[0].user_id,stranger.id)
   assert.equal((await search(viewer,prefix.toLowerCase())).rows.length,3)
   const cursor=(await search(viewer,prefix,'&limit=1')).next

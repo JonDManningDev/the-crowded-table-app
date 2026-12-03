@@ -11,7 +11,7 @@ import { staffFlags } from '../src/features/communities/types.ts'
 import { actorId, targetId, tenantId, authorization, createHttpHarness } from './helpers/http-harness.mjs'
 
 const operations = [
-  {"group":1,"name":"getCommunityStandingReference","method":"GET","path":"/api/community-standings","params":false,"query":false,"body":false,"public":true},
+  {"group":1,"name":"getCommunityStandingReference","method":"GET","path":"/api/public/community-standings","params":false,"query":false,"body":false,"public":true},
   {"group":1,"name":"readCommunityLanding","method":"GET","path":"/api/public/communities/:slug","params":true,"query":false,"body":false,"public":true},
   {"group":1,"name":"getPublicCommunityDirectory","method":"GET","path":"/api/public/communities/:slug/directory","params":true,"query":true,"body":false,"public":true},
   {"group":2,"name":"createCommunity","method":"POST","path":"/api/communities","params":false,"query":false,"body":true,"public":false},
@@ -21,9 +21,9 @@ const operations = [
   {"group":3,"name":"staffCandidates","method":"GET","path":"/api/communities/:tenantId/staff-candidates","params":true,"query":true,"body":false,"public":false},
   {"group":3,"name":"pendingRequests","method":"GET","path":"/api/communities/:tenantId/activation-requests","params":true,"query":true,"body":false,"public":false},
   {"group":4,"name":"readProfile","method":"GET","path":"/api/communities/:tenantId/accounts/:userId/profile","params":true,"query":false,"body":false,"public":false},
-  {"group":4,"name":"saveOwnProfile","method":"PATCH","path":"/api/communities/:tenantId/me/profile","params":true,"query":false,"body":true,"public":false},
-  {"group":4,"name":"readOwnPreferences","method":"GET","path":"/api/communities/:tenantId/me/preferences","params":true,"query":false,"body":false,"public":false},
-  {"group":4,"name":"saveOwnPreferences","method":"PATCH","path":"/api/communities/:tenantId/me/preferences","params":true,"query":false,"body":true,"public":false},
+  {"group":4,"name":"saveOwnProfile","method":"PATCH","path":"/api/communities/:tenantId/accounts/me/profile","params":true,"query":false,"body":true,"public":false},
+  {"group":4,"name":"readOwnPreferences","method":"GET","path":"/api/communities/:tenantId/accounts/me/preferences","params":true,"query":false,"body":false,"public":false},
+  {"group":4,"name":"saveOwnPreferences","method":"PATCH","path":"/api/communities/:tenantId/accounts/me/preferences","params":true,"query":false,"body":true,"public":false},
   {"group":5,"name":"readDetails","method":"GET","path":"/api/communities/:tenantId/details","params":true,"query":false,"body":false,"public":false},
   {"group":5,"name":"saveDetails","method":"PATCH","path":"/api/communities/:tenantId/details","params":true,"query":false,"body":true,"public":false},
   {"group":5,"name":"readSettings","method":"GET","path":"/api/communities/:tenantId/settings","params":true,"query":false,"body":false,"public":false},
@@ -209,7 +209,7 @@ test('migrated routes validate before service calls and preserve public/protecte
     }
   }
   const standing = operations.find(operation => operation.name === 'getCommunityStandingReference'), before = h.verified.length
-  error(h, standing, await h.app.inject({ url: '/api/community-standings?forged_identity=1', headers: { authorization: 'Bearer invalid' } }), 400, 'invalid_request')
+  error(h, standing, await h.app.inject({ url: '/api/public/community-standings?forged_identity=1', headers: { authorization: 'Bearer invalid' } }), 400, 'invalid_request')
   assert.equal(h.verified.length, before)
   assert.equal(h.calls.length, 0)
 })
@@ -268,7 +268,7 @@ test('public and protected community scopes inherit identity correctly without l
 test('public service retains projections and anonymous transaction scope without actor eligibility', async t => {
   const h = createHttpHarness(t)
   h.queue([])
-  assert.equal((await h.app.inject('/api/community-standings')).statusCode, 200)
+  assert.equal((await h.app.inject('/api/public/community-standings')).statusCode, 200)
   assert.deepEqual(h.queries[0].parameters, [])
   const landing = operations.find(operation => operation.name === 'readCommunityLanding')
   const landingProjection = response(landing).dto

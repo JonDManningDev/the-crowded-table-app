@@ -15,7 +15,7 @@ afterEach(() => { vi.unstubAllGlobals(); expect(db.from).not.toHaveBeenCalled() 
 it('saves all supported community preferences in one scoped update without forwarding protected fields', async () => {
   const input = { show_global_profile: false, standing: 'approved', user_id: 'someone-else' }
   await saveCommunityAccountPreferences('actor','community', input)
-  expect(fetcher).toHaveBeenCalledExactlyOnceWith('/api/communities/community/me/preferences',expect.objectContaining({
+  expect(fetcher).toHaveBeenCalledExactlyOnceWith('/api/communities/community/accounts/me/preferences',expect.objectContaining({
     method:'PATCH',body:JSON.stringify({show_global_profile:false}),cache:'no-store',redirect:'error',
   }))
 })
@@ -28,7 +28,7 @@ it('propagates denied or missing-row preference saves instead of claiming succes
 it('saves a separate community profile with database-derived user identity and an explicitly cleared bio', async () => {
   fetcher.mockResolvedValue(new Response(JSON.stringify({tenantId:'community'})))
   await saveCommunityProfile('actor','community', ' Name ', '  ')
-  expect(fetcher).toHaveBeenCalledExactlyOnceWith('/api/communities/community/me/profile',expect.objectContaining({
+  expect(fetcher).toHaveBeenCalledExactlyOnceWith('/api/communities/community/accounts/me/profile',expect.objectContaining({
     method:'PATCH',body:JSON.stringify({display_name:'Name',bio:null}),headers:{Authorization:'Bearer token','Content-Type':'application/json'},
   }))
 })

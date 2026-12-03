@@ -8,7 +8,7 @@ import { ApplicationError } from '../../http-errors.ts'
 
 export const publicCommunityRoutes: FastifyPluginAsyncTypebox<{ service: PublicCommunityOperations; verify: BearerVerifier }> = async (routes, { service, verify }) => {
   // Public access and standing
-  routes.get("/api/community-standings", { schema: schemas.listStandingsSchema }, async (request, reply) => {
+  routes.get("/api/public/community-standings", { schema: schemas.listStandingsSchema }, async (request, reply) => {
     if (!await verifyOptionalIdentity(request, reply, verify)) return reply
     return service.getCommunityStandingReference()
   })
@@ -96,9 +96,9 @@ export const communityRoutes: FastifyPluginAsyncTypebox<{ service: ProtectedComm
     if (result.status === 200) return result.profile
     return reply.code(result.status).send({ code: 'missing', requestId: request.id })
   })
-  routes.patch("/api/communities/:tenantId/me/profile", { schema: schemas.saveOwnProfileSchema }, request => service.saveOwnProfile(getAuthenticatedContext(request), request.params, request.body))
-  routes.get("/api/communities/:tenantId/me/preferences", { schema: schemas.readOwnPreferencesSchema }, request => service.readOwnPreferences(getAuthenticatedContext(request), request.params))
-  routes.patch("/api/communities/:tenantId/me/preferences", { schema: schemas.saveOwnPreferencesSchema }, request => service.saveOwnPreferences(getAuthenticatedContext(request), request.params, request.body))
+  routes.patch("/api/communities/:tenantId/accounts/me/profile", { schema: schemas.saveOwnProfileSchema }, request => service.saveOwnProfile(getAuthenticatedContext(request), request.params, request.body))
+  routes.get("/api/communities/:tenantId/accounts/me/preferences", { schema: schemas.readOwnPreferencesSchema }, request => service.readOwnPreferences(getAuthenticatedContext(request), request.params))
+  routes.patch("/api/communities/:tenantId/accounts/me/preferences", { schema: schemas.saveOwnPreferencesSchema }, request => service.saveOwnPreferences(getAuthenticatedContext(request), request.params, request.body))
 
   // Configuration and copy
   routes.get("/api/communities/:tenantId/details", { schema: schemas.readDetailsSchema }, request => service.readDetails(getAuthenticatedContext(request), request.params))

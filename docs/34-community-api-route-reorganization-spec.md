@@ -1,6 +1,6 @@
 # Implement the API route reorganization — accepted 2026-12-03
 
-Status: complete route and product-authority design and verification seams accepted; implementation, verification and deployment not started. This specification supersedes the path/tag decisions in the November 20 specialized lifecycle commands decision, not its workflow, transaction or audit requirements. It covers the entire agreed route inventory in the root README, including User Accounts and the straightforward Communities path changes.
+Status: complete route and product-authority design and verification seams accepted; implementation proceeds by separately authorized ticket; [issue #36 checkpoint](12-implementation-status.md#remaining-api-route-paths--issue-36) records the remaining path changes. Deployment has not started. This specification supersedes the path/tag decisions in the November 20 specialized lifecycle commands decision, not its workflow, transaction or audit requirements. It covers the entire agreed route inventory in the root README, including User Accounts and the straightforward Communities path changes.
 
 ## Problem Statement
 

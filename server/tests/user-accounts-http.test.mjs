@@ -19,20 +19,20 @@ const profileInput = { display_name: '  Test person  ', bio: null }
 const blockInput = { confirmed: true }
 const preferenceResult = { status: 200, row: { ...flags, internal_secret: 'omit' } }
 const cases = [
-  { operation: 'readAccountPreferences', method: 'GET', path: '/api/me/preferences', result: preferenceResult, expected: flags },
-  { operation: 'saveAccountPreferences', method: 'PUT', path: '/api/me/preferences', payload: flags, args: [flags], result: preferenceResult, expected: flags },
-  { operation: 'readOwnGlobalProfile', method: 'GET', path: '/api/me/profile', result: { profile: { ...profile, internal_secret: 'omit' } }, expected: { profile } },
-  { operation: 'saveGlobalProfile', method: 'PUT', path: '/api/me/profile', payload: profileInput, args: [profileInput], result: { profile }, expected: { profile } },
-  { operation: 'listMyCommunities', method: 'GET', path: '/api/me/communities', query: '?filter=managed&limit=2&cursor=opaque',
+  { operation: 'readAccountPreferences', method: 'GET', path: '/api/user-accounts/me/preferences', result: preferenceResult, expected: flags },
+  { operation: 'saveAccountPreferences', method: 'PUT', path: '/api/user-accounts/me/preferences', payload: flags, args: [flags], result: preferenceResult, expected: flags },
+  { operation: 'readOwnGlobalProfile', method: 'GET', path: '/api/user-accounts/me/profile', result: { profile: { ...profile, internal_secret: 'omit' } }, expected: { profile } },
+  { operation: 'saveGlobalProfile', method: 'PUT', path: '/api/user-accounts/me/profile', payload: profileInput, args: [profileInput], result: { profile }, expected: { profile } },
+  { operation: 'listMyCommunities', method: 'GET', path: '/api/user-accounts/me/communities', query: '?filter=managed&limit=2&cursor=opaque',
     args: [{ filter: 'managed', limit: '2', cursor: 'opaque' }], result: { rows: [{ ...summary, internal_secret: 'omit' }], next: 'next-cursor' }, expected: { rows: [summary], next: 'next-cursor' } },
-  { operation: 'discoverGlobalProfiles', method: 'GET', path: '/api/profiles', query: '?q=%20CaFe%20&limit=2&cursor=opaque',
+  { operation: 'discoverGlobalProfiles', method: 'GET', path: '/api/user-accounts/profiles', query: '?q=%20CaFe%20&limit=2&cursor=opaque',
     args: [{ q: ' CaFe ', limit: '2', cursor: 'opaque' }], result: { rows: [{ ...profile, internal_secret: 'omit' }], next: null }, expected: { rows: [{ user_id: actorId, display_name: profile.display_name }], next: null } },
-  { operation: 'readOtherGlobalProfile', method: 'GET', path: `/api/profiles/${targetId}`, args: [targetId], result: profile, expected: profile },
-  { operation: 'listAccountBlocks', method: 'GET', path: '/api/me/blocks', query: '?limit=2&cursor=opaque', args: [{ limit: '2', cursor: 'opaque' }],
+  { operation: 'readOtherGlobalProfile', method: 'GET', path: `/api/user-accounts/profiles/${targetId}`, args: [targetId], result: profile, expected: profile },
+  { operation: 'listAccountBlocks', method: 'GET', path: '/api/user-accounts/me/blocks', query: '?limit=2&cursor=opaque', args: [{ limit: '2', cursor: 'opaque' }],
     result: { rows: [{ ...block, internal_secret: 'omit' }], next: null }, expected: { rows: [block], next: null } },
-  { operation: 'blockUser', method: 'PUT', path: `/api/me/blocks/${targetId}`, payload: blockInput, args: [targetId],
+  { operation: 'blockUser', method: 'PUT', path: `/api/user-accounts/me/blocks/${targetId}`, payload: blockInput, args: [targetId],
     result: { blocked: true, internal_secret: 'omit' }, expected: { blocked: true } },
-  { operation: 'unblockUser', method: 'DELETE', path: `/api/me/blocks/${targetId}`, args: [targetId],
+  { operation: 'unblockUser', method: 'DELETE', path: `/api/user-accounts/me/blocks/${targetId}`, args: [targetId],
     result: { blocked: false, internal_secret: 'omit' }, expected: { blocked: false } },
 ]
 
@@ -103,8 +103,8 @@ test('isolated plugin registers exactly ten operations and dispatches validated 
   const h = harness(t)
   await h.app.ready()
   const baseline = JSON.parse(readFileSync(new URL('./fixtures/http-contract.json', import.meta.url), 'utf8'))
-  const expectedPaths = new Set(['/api/me/preferences', '/api/me/profile', '/api/me/communities', '/api/profiles',
-    '/api/profiles/:userId', '/api/me/blocks', '/api/me/blocks/:userId'])
+  const expectedPaths = new Set(['/api/user-accounts/me/preferences', '/api/user-accounts/me/profile', '/api/user-accounts/me/communities', '/api/user-accounts/profiles',
+    '/api/user-accounts/profiles/:userId', '/api/user-accounts/me/blocks', '/api/user-accounts/me/blocks/:userId'])
   const expected = baseline.routes.filter(route => expectedPaths.has(route.path)).map(({ method, path }) => ({ method, path }))
   const sorted = items => items.map(item => `${item.method} ${item.path}`).sort()
   assert.equal(h.registrations.length, 16)
@@ -154,23 +154,23 @@ test('all feature operations and HEADs reject identity before validation or serv
 test('route schemas reject forbidden fields, invalid selectors and wrong scalar types before service execution', async t => {
   const h = harness(t)
   const invalid = [
-    { method: 'GET', url: '/api/me/preferences?actor=forged' },
-    { method: 'PUT', url: '/api/me/preferences', payload: { ...flags, user_id: targetId } },
-    { method: 'PUT', url: '/api/me/preferences', payload: { ...flags, allow_direct_messages: 'false' } },
-    { method: 'PUT', url: '/api/me/preferences', payload: {} },
-    { method: 'GET', url: '/api/me/profile?extra=1' },
-    { method: 'PUT', url: '/api/me/profile', payload: { display_name: 'Missing bio' } },
-    { method: 'PUT', url: '/api/me/profile', payload: { display_name: 'Forged target', bio: null, user_id: targetId } },
-    { method: 'GET', url: '/api/me/communities?filter=everyone' },
-    { method: 'GET', url: '/api/profiles?limit=101' },
-    { method: 'GET', url: '/api/profiles?q=one&q=two' },
-    { method: 'GET', url: '/api/profiles/not-a-uuid' },
-    { method: 'GET', url: '/api/me/blocks?q=private' },
-    { method: 'PUT', url: `/api/me/blocks/${targetId}`, payload: {} },
-    { method: 'PUT', url: `/api/me/blocks/${targetId}`, payload: { confirmed: false } },
-    { method: 'PUT', url: `/api/me/blocks/${targetId}`, payload: { confirmed: true, source: { kind: 'community_profile', tenantId } } },
-    { method: 'PUT', url: `/api/me/blocks/${targetId}`, payload: { ...blockInput, actorId } },
-    { method: 'DELETE', url: '/api/me/blocks/not-a-uuid' },
+    { method: 'GET', url: '/api/user-accounts/me/preferences?actor=forged' },
+    { method: 'PUT', url: '/api/user-accounts/me/preferences', payload: { ...flags, user_id: targetId } },
+    { method: 'PUT', url: '/api/user-accounts/me/preferences', payload: { ...flags, allow_direct_messages: 'false' } },
+    { method: 'PUT', url: '/api/user-accounts/me/preferences', payload: {} },
+    { method: 'GET', url: '/api/user-accounts/me/profile?extra=1' },
+    { method: 'PUT', url: '/api/user-accounts/me/profile', payload: { display_name: 'Missing bio' } },
+    { method: 'PUT', url: '/api/user-accounts/me/profile', payload: { display_name: 'Forged target', bio: null, user_id: targetId } },
+    { method: 'GET', url: '/api/user-accounts/me/communities?filter=everyone' },
+    { method: 'GET', url: '/api/user-accounts/profiles?limit=101' },
+    { method: 'GET', url: '/api/user-accounts/profiles?q=one&q=two' },
+    { method: 'GET', url: '/api/user-accounts/profiles/not-a-uuid' },
+    { method: 'GET', url: '/api/user-accounts/me/blocks?q=private' },
+    { method: 'PUT', url: `/api/user-accounts/me/blocks/${targetId}`, payload: {} },
+    { method: 'PUT', url: `/api/user-accounts/me/blocks/${targetId}`, payload: { confirmed: false } },
+    { method: 'PUT', url: `/api/user-accounts/me/blocks/${targetId}`, payload: { confirmed: true, source: { kind: 'community_profile', tenantId } } },
+    { method: 'PUT', url: `/api/user-accounts/me/blocks/${targetId}`, payload: { ...blockInput, actorId } },
+    { method: 'DELETE', url: '/api/user-accounts/me/blocks/not-a-uuid' },
   ]
   for (const input of invalid) assertError(h, await h.app.inject({ ...input, headers: authorization }), 400, 'invalid_request')
   assert.equal(h.calls.length, 0)
@@ -228,7 +228,7 @@ test('adapter preserves preference result branches, application errors, profile 
     assertError(h, await h.app.inject(requestOptions(cases.find(item => item.operation === operation))), status, code)
   }
   h.queue('readOwnGlobalProfile', { profile: null })
-  const own = await h.app.inject({ url: '/api/me/profile', headers: authorization })
+  const own = await h.app.inject({ url: '/api/user-accounts/me/profile', headers: authorization })
   assert.equal(own.statusCode, 200)
   assert.deepEqual(own.json(), { profile: null })
   for (const operation of ['listMyCommunities', 'discoverGlobalProfiles', 'listAccountBlocks']) {
@@ -253,18 +253,18 @@ test('child plugin inherits authentication once and keeps its scope isolated fro
   h.queue('readAccountPreferences', preferenceResult)
   assert.equal((await h.app.inject(requestOptions(cases[0]))).statusCode, 200)
   assert.equal(h.verifications.length, 2)
-  assert.deepEqual(h.featureHits, ['/api/me/preferences'])
+  assert.deepEqual(h.featureHits, ['/api/user-accounts/me/preferences'])
 })
 
 test('actual account service SELECT and RETURNING use exactly the approved preference columns', async t => {
   const h = createHttpHarness(t), projection = '"user_is_discoverable", "enable_matchmaking", "allow_direct_messages"'
   h.eligible([flags])
-  const read = await h.app.inject({ url: '/api/me/preferences', headers: authorization })
+  const read = await h.app.inject({ url: '/api/user-accounts/me/preferences', headers: authorization })
   assert.equal(read.statusCode, 200)
   assert.equal(/^select (.*?) from /.exec(h.queries.at(-1).sql)?.[1], projection)
   assert.deepEqual(h.queries.at(-1).parameters, [actorId])
   h.eligible([flags])
-  const saved = await h.app.inject({ method: 'PUT', url: '/api/me/preferences', headers: authorization, payload: flags })
+  const saved = await h.app.inject({ method: 'PUT', url: '/api/user-accounts/me/preferences', headers: authorization, payload: flags })
   assert.equal(saved.statusCode, 200)
   assert.equal(/ returning (.*)$/.exec(h.queries.at(-1).sql)?.[1], projection)
 })
@@ -273,7 +273,7 @@ test('actual profile query Dates serialize as ISO strings with nulls and project
   const h = createHttpHarness(t)
   h.eligible([{ ...profile, created_at: new Date(profile.created_at), updated_at: new Date(profile.updated_at),
     internal_secret: 'omit' }])
-  const received = await h.app.inject({ url: '/api/me/profile', headers: authorization })
+  const received = await h.app.inject({ url: '/api/user-accounts/me/profile', headers: authorization })
   assert.equal(received.statusCode, 200)
   assert.deepEqual(received.json(), { profile })
 })

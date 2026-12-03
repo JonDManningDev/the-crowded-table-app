@@ -89,9 +89,9 @@ try {
   assert.deepEqual(Object.keys(reviewed).sort(),['request_id','revision','standing']);assert.equal(reviewed.request_id,null)
   const candidates=(await http(owner,path+'/staff-candidates')).rows
   assert.ok(candidates.length);assert.deepEqual(Object.keys(candidates[0]).sort(),['display_name','staff_role','staff_status','standing','tenant_id','user_id'])
-  await http(owner,'/api/me/profile','PUT',{display_name:'Runtime fixture',bio:null})
+  await http(owner,'/api/user-accounts/me/profile','PUT',{display_name:'Runtime fixture',bio:null})
   await http(owner,path+'/copy/community.hero.heading','PUT',{text_value:'Runtime fixture'})
-  await http(owner,'/api/me/blocks/'+member.id,'PUT',{confirmed:true})
+  await http(owner,'/api/user-accounts/me/blocks/'+member.id,'PUT',{confirmed:true})
   const archiveRelations=['community_accounts','community_account_profiles','community_account_preferences',
     'community_account_permissions','tenant_settings','tenant_staff_assignments','tenant_website_content_overrides']
   const archiveFacts=async(tx,visible)=>{
@@ -157,7 +157,7 @@ try {
   await withEligibleActorTransaction(db,{actorId:member.id,requestId:randomUUID()},tx=>archiveFacts(tx,false))
   await withEligibleActorTransaction(db,{actorId:owner.id,requestId:randomUUID()},tx=>archiveFacts(tx,true))
   await cmd(owner,{kind:'archive',archived:false});assert.equal((await own(member)).request.request_id,request.request_id)
-  await http(owner,'/api/me/blocks/'+member.id,'DELETE')
+  await http(owner,'/api/user-accounts/me/blocks/'+member.id,'DELETE')
   await cmd(member,{kind:'withdraw',requestId:request.request_id});assert.deepEqual(await own(member),{request:null})
   await cmd(owner,{kind:'remove',target:member.id,revision:(await http(owner,path+'/accounts/'+member.id+'/review')).revision})
   const returning=await cmd(member,{kind:'reactivate'})
@@ -225,7 +225,7 @@ try {
   const verified=await authClient.auth.verifyOtp({type:'signup',token_hash:confirmation.data.properties.hashed_token})
   assert.ifError(verified.error);assert.ok(verified.data.session)
   const actor={id:signup.data.user.id,token:verified.data.session.access_token}
-  assert.equal(typeof (await http(actor,'/api/me/preferences')).user_is_discoverable,'boolean')
+  assert.equal(typeof (await http(actor,'/api/user-accounts/me/preferences')).user_is_discoverable,'boolean')
   assert.ifError((await authClient.auth.resetPasswordForEmail(email)).error)
   const recovery=await authAdmin.generateLink({type:'recovery',email})
   assert.ifError(recovery.error)

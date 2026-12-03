@@ -63,10 +63,10 @@ try {
   const owner=await user(), member=await user(), other=await user(), pending=await user(), outsider=await user()
   const tenant=await community(owner), unrelated=await community(outsider)
   const command=(actor,body)=>send(actor,'/api/communities/'+tenant+'/commands',body)
-  const profile=(actor,body,status=200,scope=tenant)=>http(actor,'/api/communities/'+scope+'/me/profile','PATCH',body,status)
-  const prefs=(actor,body,status=200,scope=tenant)=>http(actor,'/api/communities/'+scope+'/me/preferences',body?'PATCH':'GET',body,status)
-  const summaries=(actor,query={},status=200)=>http(actor,'/api/me/communities?'+new URLSearchParams(query),'GET',undefined,status)
-  const global=(actor,body,status=200)=>http(actor,'/api/me/profile',body?'PUT':'GET',body,status)
+  const profile=(actor,body,status=200,scope=tenant)=>http(actor,'/api/communities/'+scope+'/accounts/me/profile','PATCH',body,status)
+  const prefs=(actor,body,status=200,scope=tenant)=>http(actor,'/api/communities/'+scope+'/accounts/me/preferences',body?'PATCH':'GET',body,status)
+  const summaries=(actor,query={},status=200)=>http(actor,'/api/user-accounts/me/communities?'+new URLSearchParams(query),'GET',undefined,status)
+  const global=(actor,body,status=200)=>http(actor,'/api/user-accounts/me/profile',body?'PUT':'GET',body,status)
   const review=actor=>send(owner,'/api/communities/'+tenant+'/accounts/'+actor.id+'/review')
   const join={kind:'join',profile:{displayName:'  Initial curated  ',bio:'  Join bio  '}}
   await command(pending,join)
@@ -92,8 +92,8 @@ try {
   for(const bad of [{display_name:' ' ,bio:null},{display_name:'x'.repeat(81),bio:null},
     {display_name:'Valid',bio:'x'.repeat(2001)},{display_name:'Name',bio:null,user_id:other.id},
     {display_name:'Name',bio:null,created_by:owner.id},{display_name:'Name'}]) await global(member,bad,400)
-  await http(null,'/api/me/profile','GET',undefined,401)
-  await http(member,'/api/me/profile?user_id='+other.id,'GET',undefined,400)
+  await http(null,'/api/user-accounts/me/profile','GET',undefined,401)
+  await http(member,'/api/user-accounts/me/profile?user_id='+other.id,'GET',undefined,400)
   await profile(member,{display_name:'  Curated  ',bio:'  '})
   const stored=(await admin.query('select display_name,bio,created_by,updated_by from public.community_account_profiles where tenant_id=$1 and user_id=$2',[tenant,member.id])).rows[0]
   assert.deepEqual(stored,{display_name:'Curated',bio:null,created_by:member.id,updated_by:member.id})

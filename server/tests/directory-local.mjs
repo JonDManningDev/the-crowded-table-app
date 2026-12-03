@@ -170,7 +170,7 @@ try {
   assert.throws(()=>directoryCursors(randomBytes(32).toString('hex')).decode(['public-directory',slug],publicCursor),/invalid_cursor/)
   assert.throws(()=>directoryCursors('invalid'),/DIRECTORY_CURSOR_KEY/)
   // No preferences or participant/staff permissions become directory fields.
-  await http(member,path+'/me/preferences','PATCH',{show_global_profile:false,allow_direct_messages:false,allow_private_invitations:false})
+  await http(member,path+'/accounts/me/preferences','PATCH',{show_global_profile:false,allow_direct_messages:false,allow_private_invitations:false})
   assert.equal((await directory(member)).rows.length,7)
   await admin.query("update auth.users set banned_until=now()+interval '1 hour' where id=$1",[member.id])
   await directory(member,'',403);await facts(member,member.id,403)

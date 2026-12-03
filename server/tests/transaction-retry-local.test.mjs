@@ -307,9 +307,9 @@ test('real local operations retry with fresh authorization and one committed out
     })
 
     await t.test('Auth ban after rollback prevents the second attempt from repeating the preference write', async () => {
-      const before = await request(controlApp, member, '/api/me/preferences')
+      const before = await request(controlApp, member, '/api/user-accounts/me/preferences')
       try {
-        const result = await faulted(member, '/api/me/preferences', { ...before, enable_matchmaking: !before.enable_matchmaking },
+        const result = await faulted(member, '/api/user-accounts/me/preferences', { ...before, enable_matchmaking: !before.enable_matchmaking },
           { match: /update "user_accounts"/, codes: ['40P01'], afterRollback: async () => {
             assert.ifError((await authAdmin.updateUserById(member.id, { ban_duration: '24h' })).error)
           } }, 403, 'PUT')
@@ -429,27 +429,27 @@ test('real local operations retry with fresh authorization and one committed out
     })
 
     await t.test('block retries preserve idempotency independently of profile visibility', async()=>{
-      await request(controlApp,manager,'/api/me/profile',{display_name:'Block target',bio:null},200,'PUT')
-      const url='/api/me/blocks/'+manager.id, input={confirmed:true}
+      await request(controlApp,manager,'/api/user-accounts/me/profile',{display_name:'Block target',bio:null},200,'PUT')
+      const url='/api/user-accounts/me/blocks/'+manager.id, input={confirmed:true}
       const result=await faulted(owner,url,input,{match:/insert into public.user_account_blocks/,codes:['40001','40P01']},200,'PUT')
       assert.equal(result.attempts,3)
       assert.equal(result.queries.filter(q=>q.text.includes('insert into public.user_account_blocks')).length,3)
-      assert.equal((await request(controlApp,owner,'/api/me/blocks')).rows.length,1)
+      assert.equal((await request(controlApp,owner,'/api/user-accounts/me/blocks')).rows.length,1)
       await request(controlApp,owner,url,undefined,200,'DELETE')
       const hidden=await faulted(owner,url,input,{match:/insert into public.user_account_blocks/,codes:['40001'],
-        afterRollback:()=>request(controlApp,manager,'/api/me/preferences',{
+        afterRollback:()=>request(controlApp,manager,'/api/user-accounts/me/preferences',{
           user_is_discoverable:false,enable_matchmaking:true,allow_direct_messages:true},200,'PUT')},200,'PUT')
       assert.equal(hidden.attempts,2)
-      assert.equal((await request(controlApp,owner,'/api/me/blocks')).rows.length,1)
+      assert.equal((await request(controlApp,owner,'/api/user-accounts/me/blocks')).rows.length,1)
       await request(controlApp,owner,url,undefined,200,'DELETE')
       const arbitrary=await faulted(owner,url,input,{match:/insert into public.user_account_blocks/,codes:['23505']},503,'PUT')
       assert.equal(arbitrary.attempts,1)
-      assert.equal((await request(controlApp,owner,'/api/me/blocks')).rows.length,0)
+      assert.equal((await request(controlApp,owner,'/api/user-accounts/me/blocks')).rows.length,0)
       const uncertain=await faulted(owner,url,input,{match:/^never$/,codes:[],loseCommitAcknowledgement:true},503,'PUT')
       assert.equal(uncertain.attempts,1)
-      assert.equal((await request(controlApp,owner,'/api/me/blocks')).rows.length,1)
+      assert.equal((await request(controlApp,owner,'/api/user-accounts/me/blocks')).rows.length,1)
       await request(controlApp,owner,url,input,200,'PUT')
-      assert.equal((await request(controlApp,owner,'/api/me/blocks')).rows.length,1)
+      assert.equal((await request(controlApp,owner,'/api/user-accounts/me/blocks')).rows.length,1)
       await request(controlApp,owner,url,undefined,200,'DELETE')
       await request(controlApp,owner,url,undefined,200,'DELETE')
     })

@@ -51,7 +51,7 @@ async function community(owner) {
 try {
   await admin.connect()
   base = await app.listen({ host: '127.0.0.1', port: 0 })
-  const url = base + '/api/community-standings'
+  const url = base + '/api/public/community-standings'
   const result = await fetch(url)
   assert.equal(result.status, 200)
   const rows = await result.json()
@@ -242,7 +242,7 @@ try {
   await cmd(other,{kind:'revoke',target:member.id},403)
   state = await review(owner,member.id)
   await cmd(other,{kind:'remove',target:member.id,revision:state.revision},403)
-  await send(member,'/api/communities/'+tenant+'/me/preferences',
+  await send(member,'/api/communities/'+tenant+'/accounts/me/preferences',
     {show_global_profile:true,allow_direct_messages:false,allow_private_invitations:false},200,'PATCH')
   await cmd(owner,{kind:'revoke',target:member.id,reason:'Staff change'})
   await cmd(other,{kind:'remove',target:member.id,revision:(await review(other,member.id)).revision})

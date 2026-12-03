@@ -63,7 +63,7 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   const path = '/api/communities/' + tenant
   const command = (actor, body, status = 200) => http(actor, path + '/commands', 'POST', body, status)
   const settings = (actor, body, status = 200) => http(actor, path + '/settings', 'PATCH', body, status)
-  const preferences = (actor, body, status = 200) => http(actor, path + '/me/preferences', body ? 'PATCH' : 'GET', body, status)
+  const preferences = (actor, body, status = 200) => http(actor, path + '/accounts/me/preferences', body ? 'PATCH' : 'GET', body, status)
   const review = actor => http(owner, path + '/accounts/' + actor.id + '/review')
   const history = actor => http(actor, path + '/history?limit=100')
   const transaction = (actor, work, options) => withEligibleActorTransaction(db, { actorId: actor.id, requestId: randomUUID() }, work, options)
@@ -108,7 +108,7 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   await http(other, path + '/details', 'GET', undefined, 404)
   await settings(owner, { auto_approve_users: true })
   await command(other, { kind: 'join', profile: { displayName: 'Hosted other', bio: null } })
-  const profile = await http(other, '/api/me/profile', 'PUT', { display_name: '  Hosted other  ', bio: '  Profile  ' })
+  const profile = await http(other, '/api/user-accounts/me/profile', 'PUT', { display_name: '  Hosted other  ', bio: '  Profile  ' })
   assert.equal(profile.profile.display_name, 'Hosted other'); assert.equal(profile.profile.bio, 'Profile')
   await http(member, path + '/accounts/' + other.id + '/permissions', 'PATCH', { can_post_public_events: true }, 403)
   const accountRoot = /from (?:public\.)?community_accounts\b[\s\S]*for update/
@@ -122,16 +122,16 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   await command(other, { kind: 'reactivate' })
   console.log('PASS both hosted sharing/deactivation lock orders')
 
-  const globalPreferences = value => http(other, '/api/me/preferences', 'PUT', { user_is_discoverable: value, enable_matchmaking: true, allow_direct_messages: true })
-  const blockPath = '/api/me/blocks/' + other.id
+  const globalPreferences = value => http(other, '/api/user-accounts/me/preferences', 'PUT', { user_is_discoverable: value, enable_matchmaking: true, allow_direct_messages: true })
+  const blockPath = '/api/user-accounts/me/blocks/' + other.id
   await globalPreferences(false)
-  await http(owner, '/api/profiles/' + other.id, 'GET', undefined, 404)
+  await http(owner, '/api/user-accounts/profiles/' + other.id, 'GET', undefined, 404)
   assert.deepEqual(await http(owner, blockPath, 'PUT', { confirmed: true }), { blocked: true })
   await globalPreferences(true)
-  assert.deepEqual(await http(owner, '/api/profiles/' + other.id), { status: 'blocked' })
+  assert.deepEqual(await http(owner, '/api/user-accounts/profiles/' + other.id), { status: 'blocked' })
   assert.deepEqual(await http(owner, path + '/accounts/' + other.id + '/profile'), { status: 'blocked' })
   await http(owner, blockPath, 'DELETE')
-  await http(owner, '/api/profiles/' + other.id)
+  await http(owner, '/api/user-accounts/profiles/' + other.id)
   console.log('PASS account-ID block and profile withholding independent of discoverability')
 
   await command(owner, { kind: 'permissions', target: member.id, permissions: { can_manage_settings: true } })
@@ -144,7 +144,7 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
     return (await sql`select user_id from public.community_account_profiles where tenant_id=${tenant}`.execute(tx)).rows
   })
   assert.deepEqual(archived, [])
-  assert.ok((await http(member, '/api/me/communities')).rows.some(row => row.id === tenant))
+  assert.ok((await http(member, '/api/user-accounts/me/communities')).rows.some(row => row.id === tenant))
   await command(owner, { kind: 'archive', archived: false })
   await race(member, (tx, auditEvents) => configurationSettings(tx, member.id, tenant, { pause_community_events: true }, auditEvents),
     () => command(owner, { kind: 'archive', archived: true }), { initialTenantId: tenant })
@@ -203,7 +203,7 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   const staffHistory = (await history(other)).rows
   assert.ok(staffHistory.some(row => row.id === linked.id))
   assert.ok(!JSON.stringify(staffHistory).includes(reason))
-  await http(member, path + '/me/profile', 'PATCH', { display_name: 'Suspended hosted member', bio: null })
+  await http(member, path + '/accounts/me/profile', 'PATCH', { display_name: 'Suspended hosted member', bio: null })
   await command(owner, { kind: 'clear', target: member.id, revision: (await review(member)).revision })
 
   for (const probe of [

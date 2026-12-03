@@ -12,7 +12,7 @@ it('sends all three flags and takes identity only from the bearer token', async 
   vi.stubGlobal('fetch', fetcher)
   expect(await readAccountPreferences('viewer')).toEqual(preferences)
   await saveAccountPreferences('viewer', preferences)
-  expect(fetcher).toHaveBeenLastCalledWith('/api/me/preferences', expect.objectContaining({
+  expect(fetcher).toHaveBeenLastCalledWith('/api/user-accounts/me/preferences', expect.objectContaining({
     method: 'PUT', body: JSON.stringify(preferences),
     headers: { Authorization: 'Bearer access', 'Content-Type': 'application/json' },
   }))

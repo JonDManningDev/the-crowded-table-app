@@ -179,6 +179,62 @@
         400,
         401,
         403,
+        404
+      ],
+      "method": "GET",
+      "path": "/api/communities/:tenantId/accounts/me/preferences",
+      "schemaRef": "GET /api/communities/:tenantId/accounts/me/preferences"
+    },
+    {
+      "authentication": "required-onRequest",
+      "bodyLimit": 8192,
+      "declaredResponseStatuses": [
+        200,
+        400,
+        401,
+        403,
+        404
+      ],
+      "method": "HEAD",
+      "path": "/api/communities/:tenantId/accounts/me/preferences",
+      "schemaRef": "GET /api/communities/:tenantId/accounts/me/preferences"
+    },
+    {
+      "authentication": "required-onRequest",
+      "bodyLimit": 8192,
+      "declaredResponseStatuses": [
+        200,
+        400,
+        401,
+        403,
+        404
+      ],
+      "method": "PATCH",
+      "path": "/api/communities/:tenantId/accounts/me/preferences",
+      "schemaRef": "PATCH /api/communities/:tenantId/accounts/me/preferences"
+    },
+    {
+      "authentication": "required-onRequest",
+      "bodyLimit": 8192,
+      "declaredResponseStatuses": [
+        200,
+        400,
+        401,
+        403,
+        404
+      ],
+      "method": "PATCH",
+      "path": "/api/communities/:tenantId/accounts/me/profile",
+      "schemaRef": "PATCH /api/communities/:tenantId/accounts/me/profile"
+    },
+    {
+      "authentication": "required-onRequest",
+      "bodyLimit": 8192,
+      "declaredResponseStatuses": [
+        200,
+        400,
+        401,
+        403,
         404,
         409
       ],
@@ -376,62 +432,6 @@
         400,
         401,
         403,
-        404
-      ],
-      "method": "GET",
-      "path": "/api/communities/:tenantId/me/preferences",
-      "schemaRef": "GET /api/communities/:tenantId/me/preferences"
-    },
-    {
-      "authentication": "required-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403,
-        404
-      ],
-      "method": "HEAD",
-      "path": "/api/communities/:tenantId/me/preferences",
-      "schemaRef": "GET /api/communities/:tenantId/me/preferences"
-    },
-    {
-      "authentication": "required-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403,
-        404
-      ],
-      "method": "PATCH",
-      "path": "/api/communities/:tenantId/me/preferences",
-      "schemaRef": "PATCH /api/communities/:tenantId/me/preferences"
-    },
-    {
-      "authentication": "required-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403,
-        404
-      ],
-      "method": "PATCH",
-      "path": "/api/communities/:tenantId/me/profile",
-      "schemaRef": "PATCH /api/communities/:tenantId/me/profile"
-    },
-    {
-      "authentication": "required-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403,
         404,
         409
       ],
@@ -611,6 +611,60 @@
       "schemaRef": "GET /api/communities/:tenantId/staff/:userId"
     },
     {
+      "authentication": "optional-onRequest",
+      "bodyLimit": 8192,
+      "declaredResponseStatuses": [
+        200,
+        400,
+        401,
+        404
+      ],
+      "method": "GET",
+      "path": "/api/public/communities/:slug",
+      "schemaRef": "GET /api/public/communities/:slug"
+    },
+    {
+      "authentication": "optional-onRequest",
+      "bodyLimit": 8192,
+      "declaredResponseStatuses": [
+        200,
+        400,
+        401,
+        404
+      ],
+      "method": "HEAD",
+      "path": "/api/public/communities/:slug",
+      "schemaRef": "GET /api/public/communities/:slug"
+    },
+    {
+      "authentication": "optional-onRequest",
+      "bodyLimit": 8192,
+      "declaredResponseStatuses": [
+        200,
+        400,
+        401,
+        403,
+        404
+      ],
+      "method": "GET",
+      "path": "/api/public/communities/:slug/directory",
+      "schemaRef": "GET /api/public/communities/:slug/directory"
+    },
+    {
+      "authentication": "optional-onRequest",
+      "bodyLimit": 8192,
+      "declaredResponseStatuses": [
+        200,
+        400,
+        401,
+        403,
+        404
+      ],
+      "method": "HEAD",
+      "path": "/api/public/communities/:slug/directory",
+      "schemaRef": "GET /api/public/communities/:slug/directory"
+    },
+    {
       "authentication": "optional-handler",
       "bodyLimit": 8192,
       "declaredResponseStatuses": [
@@ -618,8 +672,8 @@
         401
       ],
       "method": "GET",
-      "path": "/api/community-standings",
-      "schemaRef": "GET /api/community-standings"
+      "path": "/api/public/community-standings",
+      "schemaRef": "GET /api/public/community-standings"
     },
     {
       "authentication": "optional-handler",
@@ -629,8 +683,8 @@
         401
       ],
       "method": "HEAD",
-      "path": "/api/community-standings",
-      "schemaRef": "GET /api/community-standings"
+      "path": "/api/public/community-standings",
+      "schemaRef": "GET /api/public/community-standings"
     },
     {
       "authentication": "required-onRequest",
@@ -643,8 +697,8 @@
         404
       ],
       "method": "GET",
-      "path": "/api/me/blocks",
-      "schemaRef": "GET /api/me/blocks"
+      "path": "/api/user-accounts/me/blocks",
+      "schemaRef": "GET /api/user-accounts/me/blocks"
     },
     {
       "authentication": "required-onRequest",
@@ -657,8 +711,8 @@
         404
       ],
       "method": "HEAD",
-      "path": "/api/me/blocks",
-      "schemaRef": "GET /api/me/blocks"
+      "path": "/api/user-accounts/me/blocks",
+      "schemaRef": "GET /api/user-accounts/me/blocks"
     },
     {
       "authentication": "required-onRequest",
@@ -671,8 +725,8 @@
         404
       ],
       "method": "DELETE",
-      "path": "/api/me/blocks/:userId",
-      "schemaRef": "DELETE /api/me/blocks/:userId"
+      "path": "/api/user-accounts/me/blocks/:userId",
+      "schemaRef": "DELETE /api/user-accounts/me/blocks/:userId"
     },
     {
       "authentication": "required-onRequest",
@@ -685,8 +739,8 @@
         404
       ],
       "method": "PUT",
-      "path": "/api/me/blocks/:userId",
-      "schemaRef": "PUT /api/me/blocks/:userId"
+      "path": "/api/user-accounts/me/blocks/:userId",
+      "schemaRef": "PUT /api/user-accounts/me/blocks/:userId"
     },
     {
       "authentication": "required-onRequest",
@@ -699,8 +753,8 @@
         404
       ],
       "method": "GET",
-      "path": "/api/me/communities",
-      "schemaRef": "GET /api/me/communities"
+      "path": "/api/user-accounts/me/communities",
+      "schemaRef": "GET /api/user-accounts/me/communities"
     },
     {
       "authentication": "required-onRequest",
@@ -713,8 +767,8 @@
         404
       ],
       "method": "HEAD",
-      "path": "/api/me/communities",
-      "schemaRef": "GET /api/me/communities"
+      "path": "/api/user-accounts/me/communities",
+      "schemaRef": "GET /api/user-accounts/me/communities"
     },
     {
       "authentication": "required-onRequest",
@@ -725,8 +779,8 @@
         404
       ],
       "method": "GET",
-      "path": "/api/me/preferences",
-      "schemaRef": "GET /api/me/preferences"
+      "path": "/api/user-accounts/me/preferences",
+      "schemaRef": "GET /api/user-accounts/me/preferences"
     },
     {
       "authentication": "required-onRequest",
@@ -737,8 +791,8 @@
         404
       ],
       "method": "HEAD",
-      "path": "/api/me/preferences",
-      "schemaRef": "GET /api/me/preferences"
+      "path": "/api/user-accounts/me/preferences",
+      "schemaRef": "GET /api/user-accounts/me/preferences"
     },
     {
       "authentication": "required-onRequest",
@@ -749,8 +803,8 @@
         404
       ],
       "method": "PUT",
-      "path": "/api/me/preferences",
-      "schemaRef": "PUT /api/me/preferences"
+      "path": "/api/user-accounts/me/preferences",
+      "schemaRef": "PUT /api/user-accounts/me/preferences"
     },
     {
       "authentication": "required-onRequest",
@@ -763,8 +817,8 @@
         404
       ],
       "method": "GET",
-      "path": "/api/me/profile",
-      "schemaRef": "GET /api/me/profile"
+      "path": "/api/user-accounts/me/profile",
+      "schemaRef": "GET /api/user-accounts/me/profile"
     },
     {
       "authentication": "required-onRequest",
@@ -777,8 +831,8 @@
         404
       ],
       "method": "HEAD",
-      "path": "/api/me/profile",
-      "schemaRef": "GET /api/me/profile"
+      "path": "/api/user-accounts/me/profile",
+      "schemaRef": "GET /api/user-accounts/me/profile"
     },
     {
       "authentication": "required-onRequest",
@@ -791,8 +845,8 @@
         404
       ],
       "method": "PUT",
-      "path": "/api/me/profile",
-      "schemaRef": "PUT /api/me/profile"
+      "path": "/api/user-accounts/me/profile",
+      "schemaRef": "PUT /api/user-accounts/me/profile"
     },
     {
       "authentication": "required-onRequest",
@@ -805,8 +859,8 @@
         404
       ],
       "method": "GET",
-      "path": "/api/profiles",
-      "schemaRef": "GET /api/profiles"
+      "path": "/api/user-accounts/profiles",
+      "schemaRef": "GET /api/user-accounts/profiles"
     },
     {
       "authentication": "required-onRequest",
@@ -819,8 +873,8 @@
         404
       ],
       "method": "HEAD",
-      "path": "/api/profiles",
-      "schemaRef": "GET /api/profiles"
+      "path": "/api/user-accounts/profiles",
+      "schemaRef": "GET /api/user-accounts/profiles"
     },
     {
       "authentication": "required-onRequest",
@@ -833,8 +887,8 @@
         404
       ],
       "method": "GET",
-      "path": "/api/profiles/:userId",
-      "schemaRef": "GET /api/profiles/:userId"
+      "path": "/api/user-accounts/profiles/:userId",
+      "schemaRef": "GET /api/user-accounts/profiles/:userId"
     },
     {
       "authentication": "required-onRequest",
@@ -847,62 +901,8 @@
         404
       ],
       "method": "HEAD",
-      "path": "/api/profiles/:userId",
-      "schemaRef": "GET /api/profiles/:userId"
-    },
-    {
-      "authentication": "optional-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        404
-      ],
-      "method": "GET",
-      "path": "/api/public/communities/:slug",
-      "schemaRef": "GET /api/public/communities/:slug"
-    },
-    {
-      "authentication": "optional-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        404
-      ],
-      "method": "HEAD",
-      "path": "/api/public/communities/:slug",
-      "schemaRef": "GET /api/public/communities/:slug"
-    },
-    {
-      "authentication": "optional-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403,
-        404
-      ],
-      "method": "GET",
-      "path": "/api/public/communities/:slug/directory",
-      "schemaRef": "GET /api/public/communities/:slug/directory"
-    },
-    {
-      "authentication": "optional-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403,
-        404
-      ],
-      "method": "HEAD",
-      "path": "/api/public/communities/:slug/directory",
-      "schemaRef": "GET /api/public/communities/:slug/directory"
+      "path": "/api/user-accounts/profiles/:userId",
+      "schemaRef": "GET /api/user-accounts/profiles/:userId"
     },
     {
       "authentication": "none",
@@ -1112,7 +1112,7 @@
         }
       }
     },
-    "DELETE /api/me/blocks/:userId": {
+    "DELETE /api/user-accounts/me/blocks/:userId": {
       "params": {
         "additionalProperties": false,
         "properties": {
@@ -1956,6 +1956,108 @@
               "type": "object"
             }
           ]
+        },
+        "403": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "404": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    "GET /api/communities/:tenantId/accounts/me/preferences": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId"
+        ],
+        "type": "object"
+      },
+      "querystring": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "response": {
+        "200": {
+          "additionalProperties": false,
+          "properties": {
+            "allow_direct_messages": {
+              "type": "boolean"
+            },
+            "allow_private_invitations": {
+              "type": "boolean"
+            },
+            "show_global_profile": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "show_global_profile",
+            "allow_direct_messages",
+            "allow_private_invitations"
+          ],
+          "type": "object"
+        },
+        "400": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "401": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
         },
         "403": {
           "properties": {
@@ -2962,108 +3064,6 @@
           "type": "object"
         },
         "403": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        }
-      }
-    },
-    "GET /api/communities/:tenantId/me/preferences": {
-      "params": {
-        "additionalProperties": false,
-        "properties": {
-          "tenantId": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "tenantId"
-        ],
-        "type": "object"
-      },
-      "querystring": {
-        "additionalProperties": false,
-        "properties": {},
-        "type": "object"
-      },
-      "response": {
-        "200": {
-          "additionalProperties": false,
-          "properties": {
-            "allow_direct_messages": {
-              "type": "boolean"
-            },
-            "allow_private_invitations": {
-              "type": "boolean"
-            },
-            "show_global_profile": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "show_global_profile",
-            "allow_direct_messages",
-            "allow_private_invitations"
-          ],
-          "type": "object"
-        },
-        "400": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "401": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "403": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "404": {
           "properties": {
             "code": {
               "type": "string"
@@ -4162,863 +4162,6 @@
         }
       }
     },
-    "GET /api/community-standings": {
-      "querystring": {
-        "additionalProperties": false,
-        "properties": {},
-        "type": "object"
-      },
-      "response": {
-        "200": {
-          "items": {
-            "properties": {
-              "enable_other_profile_visibility": {
-                "type": "boolean"
-              },
-              "enable_own_profile_management": {
-                "type": "boolean"
-              },
-              "enable_standard_activity_visibility": {
-                "type": "boolean"
-              },
-              "enable_standard_chat_visibility": {
-                "type": "boolean"
-              },
-              "enable_standard_dms": {
-                "type": "boolean"
-              },
-              "enable_standard_participation": {
-                "type": "boolean"
-              },
-              "standing": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "standing",
-              "enable_standard_chat_visibility",
-              "enable_standard_activity_visibility",
-              "enable_other_profile_visibility",
-              "enable_own_profile_management",
-              "enable_standard_participation",
-              "enable_standard_dms"
-            ],
-            "type": "object"
-          },
-          "type": "array"
-        },
-        "401": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        }
-      }
-    },
-    "GET /api/me/blocks": {
-      "querystring": {
-        "additionalProperties": false,
-        "properties": {
-          "cursor": {
-            "maxLength": 1024,
-            "minLength": 1,
-            "type": "string"
-          },
-          "limit": {
-            "pattern": "^(100|[1-9][0-9]?)$",
-            "type": "string"
-          }
-        },
-        "required": [],
-        "type": "object"
-      },
-      "response": {
-        "200": {
-          "additionalProperties": false,
-          "properties": {
-            "next": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "rows": {
-              "items": {
-                "additionalProperties": false,
-                "properties": {
-                  "blocked_user_id": {
-                    "format": "uuid",
-                    "type": "string"
-                  },
-                  "blocker_user_id": {
-                    "format": "uuid",
-                    "type": "string"
-                  },
-                  "created_at": {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "created_by": {
-                    "format": "uuid",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "blocker_user_id",
-                  "blocked_user_id",
-                  "created_at",
-                  "created_by"
-                ],
-                "type": "object"
-              },
-              "type": "array"
-            }
-          },
-          "required": [
-            "rows",
-            "next"
-          ],
-          "type": "object"
-        },
-        "400": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "401": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "403": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "404": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        }
-      }
-    },
-    "GET /api/me/communities": {
-      "querystring": {
-        "additionalProperties": false,
-        "properties": {
-          "cursor": {
-            "maxLength": 1024,
-            "type": "string"
-          },
-          "filter": {
-            "enum": [
-              "all",
-              "managed",
-              "owned"
-            ],
-            "type": "string"
-          },
-          "limit": {
-            "pattern": "^([1-9]|[1-9][0-9]|100)$",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "response": {
-        "200": {
-          "additionalProperties": false,
-          "properties": {
-            "next": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "rows": {
-              "items": {
-                "additionalProperties": false,
-                "properties": {
-                  "city": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "country_code": {
-                    "type": "string"
-                  },
-                  "created_at": {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "id": {
-                    "format": "uuid",
-                    "type": "string"
-                  },
-                  "is_managed": {
-                    "type": "boolean"
-                  },
-                  "is_member": {
-                    "type": "boolean"
-                  },
-                  "is_owned": {
-                    "type": "boolean"
-                  },
-                  "name": {
-                    "type": "string"
-                  },
-                  "operational_status": {
-                    "enum": [
-                      "active",
-                      "archived"
-                    ],
-                    "type": "string"
-                  },
-                  "state_province": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "id",
-                  "name",
-                  "city",
-                  "state_province",
-                  "country_code",
-                  "operational_status",
-                  "created_at",
-                  "is_owned",
-                  "is_managed",
-                  "is_member"
-                ],
-                "type": "object"
-              },
-              "type": "array"
-            }
-          },
-          "required": [
-            "rows",
-            "next"
-          ],
-          "type": "object"
-        },
-        "400": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "401": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "403": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "404": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        }
-      }
-    },
-    "GET /api/me/preferences": {
-      "querystring": {
-        "additionalProperties": false,
-        "properties": {},
-        "type": "object"
-      },
-      "response": {
-        "200": {
-          "additionalProperties": false,
-          "properties": {
-            "allow_direct_messages": {
-              "type": "boolean"
-            },
-            "enable_matchmaking": {
-              "type": "boolean"
-            },
-            "user_is_discoverable": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "user_is_discoverable",
-            "enable_matchmaking",
-            "allow_direct_messages"
-          ],
-          "type": "object"
-        },
-        "403": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "404": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        }
-      }
-    },
-    "GET /api/me/profile": {
-      "querystring": {
-        "additionalProperties": false,
-        "properties": {},
-        "type": "object"
-      },
-      "response": {
-        "200": {
-          "additionalProperties": false,
-          "properties": {
-            "profile": {
-              "additionalProperties": false,
-              "properties": {
-                "bio": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "created_at": {
-                  "format": "date-time",
-                  "type": "string"
-                },
-                "created_by": {
-                  "anyOf": [
-                    {
-                      "format": "uuid",
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "display_name": {
-                  "type": "string"
-                },
-                "updated_at": {
-                  "format": "date-time",
-                  "type": "string"
-                },
-                "updated_by": {
-                  "anyOf": [
-                    {
-                      "format": "uuid",
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "user_id": {
-                  "format": "uuid",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "user_id",
-                "display_name",
-                "bio",
-                "created_at",
-                "updated_at",
-                "created_by",
-                "updated_by"
-              ],
-              "type": [
-                "object",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "profile"
-          ],
-          "type": "object"
-        },
-        "400": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "401": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "403": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "404": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        }
-      }
-    },
-    "GET /api/profiles": {
-      "querystring": {
-        "additionalProperties": false,
-        "properties": {
-          "cursor": {
-            "maxLength": 1024,
-            "minLength": 1,
-            "type": "string"
-          },
-          "limit": {
-            "pattern": "^(100|[1-9][0-9]?)$",
-            "type": "string"
-          },
-          "q": {
-            "maxLength": 120,
-            "type": "string"
-          }
-        },
-        "required": [],
-        "type": "object"
-      },
-      "response": {
-        "200": {
-          "additionalProperties": false,
-          "properties": {
-            "next": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "rows": {
-              "items": {
-                "properties": {
-                  "display_name": {
-                    "type": "string"
-                  },
-                  "user_id": {
-                    "format": "uuid",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "user_id",
-                  "display_name"
-                ],
-                "type": "object"
-              },
-              "type": "array"
-            }
-          },
-          "required": [
-            "rows",
-            "next"
-          ],
-          "type": "object"
-        },
-        "400": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "401": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "403": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "404": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        }
-      }
-    },
-    "GET /api/profiles/:userId": {
-      "params": {
-        "additionalProperties": false,
-        "properties": {
-          "userId": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "userId"
-        ],
-        "type": "object"
-      },
-      "querystring": {
-        "additionalProperties": false,
-        "properties": {},
-        "required": [],
-        "type": "object"
-      },
-      "response": {
-        "200": {
-          "anyOf": [
-            {
-              "additionalProperties": false,
-              "properties": {
-                "bio": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "created_at": {
-                  "format": "date-time",
-                  "type": "string"
-                },
-                "created_by": {
-                  "anyOf": [
-                    {
-                      "format": "uuid",
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "display_name": {
-                  "type": "string"
-                },
-                "updated_at": {
-                  "format": "date-time",
-                  "type": "string"
-                },
-                "updated_by": {
-                  "anyOf": [
-                    {
-                      "format": "uuid",
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "user_id": {
-                  "format": "uuid",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "user_id",
-                "display_name",
-                "bio",
-                "created_at",
-                "updated_at",
-                "created_by",
-                "updated_by"
-              ],
-              "type": "object"
-            },
-            {
-              "additionalProperties": false,
-              "properties": {
-                "status": {
-                  "const": "blocked",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "status"
-              ],
-              "type": "object"
-            }
-          ]
-        },
-        "400": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "401": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "403": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "404": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        }
-      }
-    },
     "GET /api/public/communities/:slug": {
       "params": {
         "additionalProperties": false,
@@ -5335,6 +4478,863 @@
         }
       }
     },
+    "GET /api/public/community-standings": {
+      "querystring": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "response": {
+        "200": {
+          "items": {
+            "properties": {
+              "enable_other_profile_visibility": {
+                "type": "boolean"
+              },
+              "enable_own_profile_management": {
+                "type": "boolean"
+              },
+              "enable_standard_activity_visibility": {
+                "type": "boolean"
+              },
+              "enable_standard_chat_visibility": {
+                "type": "boolean"
+              },
+              "enable_standard_dms": {
+                "type": "boolean"
+              },
+              "enable_standard_participation": {
+                "type": "boolean"
+              },
+              "standing": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "standing",
+              "enable_standard_chat_visibility",
+              "enable_standard_activity_visibility",
+              "enable_other_profile_visibility",
+              "enable_own_profile_management",
+              "enable_standard_participation",
+              "enable_standard_dms"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "401": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    "GET /api/user-accounts/me/blocks": {
+      "querystring": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "limit": {
+            "pattern": "^(100|[1-9][0-9]?)$",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "response": {
+        "200": {
+          "additionalProperties": false,
+          "properties": {
+            "next": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "rows": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "blocked_user_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "blocker_user_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "created_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "created_by": {
+                    "format": "uuid",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "blocker_user_id",
+                  "blocked_user_id",
+                  "created_at",
+                  "created_by"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "rows",
+            "next"
+          ],
+          "type": "object"
+        },
+        "400": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "401": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "403": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "404": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    "GET /api/user-accounts/me/communities": {
+      "querystring": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "filter": {
+            "enum": [
+              "all",
+              "managed",
+              "owned"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "pattern": "^([1-9]|[1-9][0-9]|100)$",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "response": {
+        "200": {
+          "additionalProperties": false,
+          "properties": {
+            "next": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "rows": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "city": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "country_code": {
+                    "type": "string"
+                  },
+                  "created_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "is_managed": {
+                    "type": "boolean"
+                  },
+                  "is_member": {
+                    "type": "boolean"
+                  },
+                  "is_owned": {
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "operational_status": {
+                    "enum": [
+                      "active",
+                      "archived"
+                    ],
+                    "type": "string"
+                  },
+                  "state_province": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "city",
+                  "state_province",
+                  "country_code",
+                  "operational_status",
+                  "created_at",
+                  "is_owned",
+                  "is_managed",
+                  "is_member"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "rows",
+            "next"
+          ],
+          "type": "object"
+        },
+        "400": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "401": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "403": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "404": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    "GET /api/user-accounts/me/preferences": {
+      "querystring": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "response": {
+        "200": {
+          "additionalProperties": false,
+          "properties": {
+            "allow_direct_messages": {
+              "type": "boolean"
+            },
+            "enable_matchmaking": {
+              "type": "boolean"
+            },
+            "user_is_discoverable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "user_is_discoverable",
+            "enable_matchmaking",
+            "allow_direct_messages"
+          ],
+          "type": "object"
+        },
+        "403": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "404": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    "GET /api/user-accounts/me/profile": {
+      "querystring": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "response": {
+        "200": {
+          "additionalProperties": false,
+          "properties": {
+            "profile": {
+              "additionalProperties": false,
+              "properties": {
+                "bio": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "created_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "created_by": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "display_name": {
+                  "type": "string"
+                },
+                "updated_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "updated_by": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "user_id": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "user_id",
+                "display_name",
+                "bio",
+                "created_at",
+                "updated_at",
+                "created_by",
+                "updated_by"
+              ],
+              "type": [
+                "object",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "profile"
+          ],
+          "type": "object"
+        },
+        "400": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "401": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "403": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "404": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    "GET /api/user-accounts/profiles": {
+      "querystring": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "limit": {
+            "pattern": "^(100|[1-9][0-9]?)$",
+            "type": "string"
+          },
+          "q": {
+            "maxLength": 120,
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "response": {
+        "200": {
+          "additionalProperties": false,
+          "properties": {
+            "next": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "rows": {
+              "items": {
+                "properties": {
+                  "display_name": {
+                    "type": "string"
+                  },
+                  "user_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "user_id",
+                  "display_name"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "rows",
+            "next"
+          ],
+          "type": "object"
+        },
+        "400": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "401": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "403": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "404": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    "GET /api/user-accounts/profiles/:userId": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "userId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId"
+        ],
+        "type": "object"
+      },
+      "querystring": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "response": {
+        "200": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "bio": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "created_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "created_by": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "display_name": {
+                  "type": "string"
+                },
+                "updated_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "updated_by": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "user_id": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "user_id",
+                "display_name",
+                "bio",
+                "created_at",
+                "updated_at",
+                "created_by",
+                "updated_by"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "status": {
+                  "const": "blocked",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "400": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "401": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "403": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "404": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        }
+      }
+    },
     "GET /health/live": null,
     "GET /health/ready": null,
     "PATCH /api/communities/:tenantId/accounts/:userId/permissions": {
@@ -5428,6 +5428,245 @@
             "created_by",
             "updated_by",
             "can_post_public_events"
+          ],
+          "type": "object"
+        },
+        "400": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "401": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "403": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "404": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    "PATCH /api/communities/:tenantId/accounts/me/preferences": {
+      "body": {
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "allow_direct_messages": {
+            "type": "boolean"
+          },
+          "allow_private_invitations": {
+            "type": "boolean"
+          },
+          "show_global_profile": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId"
+        ],
+        "type": "object"
+      },
+      "querystring": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "response": {
+        "200": {
+          "additionalProperties": false,
+          "properties": {
+            "allow_direct_messages": {
+              "type": "boolean"
+            },
+            "allow_private_invitations": {
+              "type": "boolean"
+            },
+            "show_global_profile": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "show_global_profile",
+            "allow_direct_messages",
+            "allow_private_invitations"
+          ],
+          "type": "object"
+        },
+        "400": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "401": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "403": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        },
+        "404": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "requestId"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    "PATCH /api/communities/:tenantId/accounts/me/profile": {
+      "body": {
+        "additionalProperties": false,
+        "properties": {
+          "bio": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "display_name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_name",
+          "bio"
+        ],
+        "type": "object"
+      },
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId"
+        ],
+        "type": "object"
+      },
+      "querystring": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "response": {
+        "200": {
+          "additionalProperties": false,
+          "properties": {
+            "tenantId": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "tenantId"
           ],
           "type": "object"
         },
@@ -5657,245 +5896,6 @@
             "updated_at",
             "created_by",
             "updated_by"
-          ],
-          "type": "object"
-        },
-        "400": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "401": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "403": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "404": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        }
-      }
-    },
-    "PATCH /api/communities/:tenantId/me/preferences": {
-      "body": {
-        "additionalProperties": false,
-        "minProperties": 1,
-        "properties": {
-          "allow_direct_messages": {
-            "type": "boolean"
-          },
-          "allow_private_invitations": {
-            "type": "boolean"
-          },
-          "show_global_profile": {
-            "type": "boolean"
-          }
-        },
-        "type": "object"
-      },
-      "params": {
-        "additionalProperties": false,
-        "properties": {
-          "tenantId": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "tenantId"
-        ],
-        "type": "object"
-      },
-      "querystring": {
-        "additionalProperties": false,
-        "properties": {},
-        "type": "object"
-      },
-      "response": {
-        "200": {
-          "additionalProperties": false,
-          "properties": {
-            "allow_direct_messages": {
-              "type": "boolean"
-            },
-            "allow_private_invitations": {
-              "type": "boolean"
-            },
-            "show_global_profile": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "show_global_profile",
-            "allow_direct_messages",
-            "allow_private_invitations"
-          ],
-          "type": "object"
-        },
-        "400": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "401": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "403": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "404": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        }
-      }
-    },
-    "PATCH /api/communities/:tenantId/me/profile": {
-      "body": {
-        "additionalProperties": false,
-        "properties": {
-          "bio": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "display_name": {
-            "maxLength": 80,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "display_name",
-          "bio"
-        ],
-        "type": "object"
-      },
-      "params": {
-        "additionalProperties": false,
-        "properties": {
-          "tenantId": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "tenantId"
-        ],
-        "type": "object"
-      },
-      "querystring": {
-        "additionalProperties": false,
-        "properties": {},
-        "type": "object"
-      },
-      "response": {
-        "200": {
-          "additionalProperties": false,
-          "properties": {
-            "tenantId": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          "required": [
-            "tenantId"
           ],
           "type": "object"
         },
@@ -7028,7 +7028,7 @@
         }
       }
     },
-    "PUT /api/me/blocks/:userId": {
+    "PUT /api/user-accounts/me/blocks/:userId": {
       "body": {
         "additionalProperties": false,
         "properties": {
@@ -7136,7 +7136,7 @@
         }
       }
     },
-    "PUT /api/me/preferences": {
+    "PUT /api/user-accounts/me/preferences": {
       "body": {
         "additionalProperties": false,
         "properties": {
@@ -7215,7 +7215,7 @@
         }
       }
     },
-    "PUT /api/me/profile": {
+    "PUT /api/user-accounts/me/profile": {
       "body": {
         "additionalProperties": false,
         "properties": {

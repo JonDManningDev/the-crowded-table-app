@@ -48,14 +48,14 @@ export type CommunityAccountPreferences = {
 
 export async function saveCommunityAccountPreferences(userId: string, tenantId: string, preferences: CommunityAccountPreferences) {
   const showGlobalProfile = preferences.show_global_profile
-  const result = await selfServiceRequest<CommunityPreferences>(userId,'/api/communities/'+encodeURIComponent(tenantId)+'/me/preferences','PATCH',{
+  const result = await selfServiceRequest<CommunityPreferences>(userId,'/api/communities/'+encodeURIComponent(tenantId)+'/accounts/me/preferences','PATCH',{
     show_global_profile: showGlobalProfile,
   })
   if (result.show_global_profile !== showGlobalProfile) throw new Error('Invalid preference response.')
 }
 
 export async function saveCommunityProfile(userId: string, tenantId: string, name: string, bio: string) {
-  const result = await selfServiceRequest<{ tenantId: string }>(userId,'/api/communities/'+encodeURIComponent(tenantId)+'/me/profile','PATCH',{
+  const result = await selfServiceRequest<{ tenantId: string }>(userId,'/api/communities/'+encodeURIComponent(tenantId)+'/accounts/me/profile','PATCH',{
     display_name: name.trim(), bio: bio.trim() || null,
   })
   if (result.tenantId !== tenantId) throw new Error('Invalid profile response.')
