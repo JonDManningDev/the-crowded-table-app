@@ -42,7 +42,7 @@ export type CommunityTransactionContext = { tx: Tx; tenant: string; actor: strin
 // Requests and reviews
 export type OwnCommunityRequest = { request_id: string; kind: 'join' | 'reactivation'; requested_at: string }
 export type OwnCommunityRequestResponse = { request: OwnCommunityRequest | null }
-export type AccountReview = { standing: 'pending' | 'approved' | 'suspended' | 'inactive'; revision: string; request_id: string | null }
+export type AccountReview = { standing: 'pending' | 'approved' | 'suspended' | 'inactive'; revision: string }
 export type StaffCandidate = { tenant_id: string; user_id: string; standing: 'approved'; display_name: string | null;
   staff_role: 'owner' | 'admin' | null; staff_status: 'active' | 'paused' | 'revoked' | null }
 export type CommunityRequest = { id: string; kind: 'join' | 'reactivation'; user_id: string; requested_at: Date;
@@ -188,6 +188,7 @@ export type ProtectedCommunityOperations = Pick<CommunityService,
   | "readStaff"
   | "listParticipantPermissions"
   | "readParticipantPermissions"
+  | "readOwnParticipantPermissions"
   | "saveParticipantPermissions"
   | "history">
 

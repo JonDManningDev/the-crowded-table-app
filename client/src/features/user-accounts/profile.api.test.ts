@@ -17,7 +17,7 @@ it('keeps a missing own profile distinct from a failed read',async()=>{
 it('sends one normalized profile write without identity or audit fields',async()=>{
   fetcher.mockResolvedValueOnce(new Response('{"profile":{"user_id":"actor"}}'))
   await saveGlobalProfile('actor',' Name ','  ')
-  expect(fetcher).toHaveBeenCalledExactlyOnceWith('/api/me/profile',expect.objectContaining({method:'PUT',
+  expect(fetcher).toHaveBeenCalledExactlyOnceWith('/api/user-accounts/me/profile',expect.objectContaining({method:'PUT',
     body:'{"display_name":"Name","bio":null}',headers:{Authorization:'Bearer token','Content-Type':'application/json'},cache:'no-store',redirect:'error'}))
 })
 it('blocks old-identity loads and saves, and does not claim success for malformed replies',async()=>{

@@ -6,7 +6,7 @@ import { buildApi } from '../../src/app.ts'
 import { directoryCursors } from '../../src/directory-cursors.ts'
 import { logLocalHttpErrors } from './local-http-diagnostics.mjs'
 
-export function holdCommunityCommandBeforeCommit({ endpoint, verify, tenant, actor, command, expectedOutcome, localDiagnostics = false }) {
+export function holdCommunityCommandBeforeCommit({ endpoint, verify, tenant, actor, path, body, expectedOutcome, localDiagnostics = false }) {
   const { promise: started, resolve: ready } = Promise.withResolvers()
   const { promise: gate, resolve: release } = Promise.withResolvers()
   const pool = new pg.Pool({ connectionString: endpoint, max: 1, connectionTimeoutMillis: 4000,
@@ -25,12 +25,12 @@ export function holdCommunityCommandBeforeCommit({ endpoint, verify, tenant, act
   const db = new Kysely({ dialect: new PostgresDialect({ pool }) })
   const app = buildApi({ db, verify, cursors: directoryCursors(randomBytes(32).toString('hex')), cleanup: () => db.destroy() })
   if (localDiagnostics) logLocalHttpErrors(app)
-  const done = app.inject({ method: 'POST', url: `/api/communities/${tenant}/commands`,
-    payload: command, headers: { authorization: `Bearer ${actor.token}` } })
+  const done = app.inject({ method: 'POST', url: `/api/communities/${tenant}${path}`,
+    ...(body && { payload: body }), headers: { authorization: `Bearer ${actor.token}` } })
     .then(response => {
       assert.equal(response.statusCode, 200, response.body)
       assert.equal(response.json().outcome, expectedOutcome)
     }).finally(() => app.close())
-  const beforeCommit = Promise.race([started, done.then(() => { throw Error(`${command.kind} exited before the commit barrier`) })])
+  const beforeCommit = Promise.race([started, done.then(() => { throw Error(`${path} exited before the commit barrier`) })])
   return { beforeCommit, release, done }
 }

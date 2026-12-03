@@ -29,16 +29,16 @@ function errorResponse(h, response, status, code, cache = 'private, no-store', h
   else assert.deepEqual(response.json(), { code, requestId })
 }
 
-test('registration contract: 41 operations, 28 automatic HEADs, complete schemas and effective limits', async t => {
+test('registration contract: 32 operations, 20 automatic HEADs, complete schemas and effective limits', async t => {
   const h = createHttpHarness(t)
   await h.app.ready()
   const actual = h.contract()
   assert.deepEqual(actual, baseline)
-  assert.equal(actual.routes.length, 69)
-  assert.equal(new Set(actual.routes.map(r => `${r.method} ${r.path}`)).size, 69)
+  assert.equal(actual.routes.length, 52)
+  assert.equal(new Set(actual.routes.map(r => `${r.method} ${r.path}`)).size, 52)
   assert.deepEqual(actual.routes.reduce((counts, r) => ({ ...counts, [r.method]: (counts[r.method] ?? 0) + 1 }), {}),
-    { GET: 28, HEAD: 28, POST: 2, PATCH: 5, PUT: 4, DELETE: 2 })
-  assert.equal(Object.keys(actual.schemas).length, 41)
+    { GET: 20, HEAD: 20, POST: 5, PATCH: 2, PUT: 3, DELETE: 2 })
+  assert.equal(Object.keys(actual.schemas).length, 32)
   assert.deepEqual(actual.root, { bodyLimit: 8192, requestIdHeader: false })
   assert.deepEqual(Object.entries(actual.schemas).filter(([, schema]) => schema === null).map(([key]) => key),
     ['GET /health/live', 'GET /health/ready'])
@@ -46,14 +46,19 @@ test('registration contract: 41 operations, 28 automatic HEADs, complete schemas
     assert.deepEqual(actual.routes.find(r => r.path === route.path && r.method === 'HEAD'), { ...route, method: 'HEAD' })
   }
   assert.deepEqual(actual.routes.filter(r => r.bodyLimit !== 8192).map(r => [r.method, r.path, r.bodyLimit]), [
-    ['POST', '/api/communities', 32768], ['POST', '/api/communities/:tenantId/commands', 32768],
+    ['POST', '/api/communities', 32768],
+    ['POST', '/api/communities/:tenantId/accounts/me/deactivate', 32768],
+    ['DELETE', '/api/communities/:tenantId/accounts/me/entry-request', 32768],
+    ['POST', '/api/communities/:tenantId/accounts/me/entry-request', 32768],
+    ['POST', '/api/communities/:tenantId/accounts/me/reactivate', 32768],
+    ['POST', '/api/communities/:tenantId/staff/commands', 32768],
   ])
 })
 
 test('every protected operation and generated HEAD rejects absent/invalid identity before database execution', async t => {
   const h = createHttpHarness(t)
   const protectedRoutes = baseline.routes.filter(r => r.authentication === 'required-onRequest')
-  assert.equal(protectedRoutes.length, 59)
+  assert.equal(protectedRoutes.length, 42)
   for (const route of protectedRoutes) {
     for (const token of [undefined, 'Bearer invalid']) {
       const before = h.verifications.length
@@ -97,25 +102,62 @@ test('public, protected and health scopes retain isolated authentication and cac
       if (method === 'HEAD') assert.equal(directory.body, '')
       else assert.deepEqual(directory.json(), { rows: [{ display_name: 'Test member', staff_role: null }], next: null })
       h.queue([])
-      const standing = await h.app.inject({ method, url: '/api/community-standings', headers })
+      const standing = await h.app.inject({ method, url: '/api/public/community-standings', headers })
       assert.equal(standing.statusCode, 200)
       assert.equal(standing.headers['cache-control'], undefined)
       assert.equal(standing.body, method === 'HEAD' ? '' : '[]')
       assert.equal(h.verifications.length - before, headers.authorization ? 3 : 0)
     }
-    for (const url of ['/api/public/communities/test-community', '/api/public/communities/test-community/directory', '/api/community-standings']) {
+    for (const url of ['/api/public/communities/test-community', '/api/public/communities/test-community/directory', '/api/public/community-standings']) {
       const response = await h.app.inject({ method, url, headers: { authorization: 'Bearer invalid' } })
-      errorResponse(h, response, 401, 'unauthenticated', url.includes('/public/') ? 'no-store' : null, method === 'HEAD')
+      errorResponse(h, response, 401, 'unauthenticated', url.startsWith('/api/public/communities/') ? 'no-store' : null, method === 'HEAD')
     }
-    errorResponse(h, await h.app.inject({ method, url: '/api/me/preferences' }), 401, 'unauthenticated', 'private, no-store', method === 'HEAD')
+    errorResponse(h, await h.app.inject({ method, url: '/api/user-accounts/me/preferences' }), 401, 'unauthenticated', 'private, no-store', method === 'HEAD')
   }
+})
+
+test('standing reference stays distinct from the valid standing-reference community slug', async t => {
+  const h = createHttpHarness(t)
+  const slugLanding = { ...landing, slug: 'standing-reference' }
+  h.queue([slugLanding])
+  const page = await h.app.inject('/api/public/communities/standing-reference')
+  assert.equal(page.statusCode, 200)
+  assert.deepEqual(page.json(), slugLanding)
+  assert.equal(page.headers['cache-control'], 'no-store')
+  assert.ok(h.queries.at(-1).parameters.includes('standing-reference'))
+  h.queue([])
+  const reference = await h.app.inject('/api/public/community-standings')
+  assert.equal(reference.statusCode, 200)
+  assert.deepEqual(reference.json(), [])
+  assert.equal(reference.headers['cache-control'], undefined)
+})
+
+test('normalized routes retire every replaced method/path without compatibility aliases', async t => {
+  const h = createHttpHarness(t)
+  const retired = [
+    ['GET', '/api/community-standings'],
+    ['PATCH', `${community}/me/profile`],
+    ['GET', `${community}/me/preferences`], ['PATCH', `${community}/me/preferences`],
+    ['GET', '/api/me/preferences'], ['PUT', '/api/me/preferences'],
+    ['GET', '/api/me/profile'], ['PUT', '/api/me/profile'],
+    ['GET', '/api/me/communities'],
+    ['GET', '/api/profiles'], ['GET', `/api/profiles/${targetId}`],
+    ['GET', '/api/me/blocks'], ['PUT', `/api/me/blocks/${targetId}`], ['DELETE', `/api/me/blocks/${targetId}`],
+  ]
+  for (const [method, url] of retired.flatMap(([method, url]) => method === 'GET' ? [[method, url], ['HEAD', url]] : [[method, url]])) {
+    const response = await h.app.inject({ method, url, headers: authorization })
+    assert.equal(response.statusCode, 404, `${method} ${url}`)
+    assert.equal(response.headers['cache-control'], undefined)
+  }
+  assert.deepEqual(h.verifications, [])
+  assert.deepEqual(h.queries, [])
 })
 
 test('validation precedence preserves standing verification inside its handler', async t => {
   const h = createHttpHarness(t)
   for (const method of ['GET', 'HEAD']) {
     const before = h.verifications.length
-    errorResponse(h, await h.app.inject({ method, url: '/api/community-standings?extra=1',
+    errorResponse(h, await h.app.inject({ method, url: '/api/public/community-standings?extra=1',
       headers: { authorization: 'Bearer invalid' } }), 400, 'invalid_request', null, method === 'HEAD')
     assert.equal(h.verifications.length, before, 'invalid standing query never reaches optional verification')
     for (const url of ['/api/public/communities/x?extra=1', '/api/public/communities/x/directory?extra=1',
@@ -134,12 +176,12 @@ test('strict AJV behavior rejects extra fields, coercion and missing values; no 
   const h = createHttpHarness(t)
   for (const payload of [{ ...preferences, user_id: targetId }, { ...preferences, allow_direct_messages: 'true' },
     { user_is_discoverable: true, enable_matchmaking: true }]) {
-    errorResponse(h, await h.app.inject({ method: 'PUT', url: '/api/me/preferences', headers: authorization, payload }), 400, 'invalid_request')
+    errorResponse(h, await h.app.inject({ method: 'PUT', url: '/api/user-accounts/me/preferences', headers: authorization, payload }), 400, 'invalid_request')
   }
-  errorResponse(h, await h.app.inject({ url: '/api/me/preferences?extra=1', headers: authorization }), 400, 'invalid_request')
+  errorResponse(h, await h.app.inject({ url: '/api/user-accounts/me/preferences?extra=1', headers: authorization }), 400, 'invalid_request')
   assert.equal(h.queries.length, 0)
   h.eligible([preferences])
-  const response = await h.app.inject({ method: 'PUT', url: '/api/me/preferences',
+  const response = await h.app.inject({ method: 'PUT', url: '/api/user-accounts/me/preferences',
     headers: { ...authorization, 'x-unrecognized-header': 'allowed' }, payload: preferences })
   assert.equal(response.statusCode, 200)
   assert.deepEqual(response.json(), preferences)
@@ -164,17 +206,17 @@ test('malformed JSON and byte limits preserve authentication precedence and comm
   const h = createHttpHarness(t)
   const headers = { ...authorization, 'content-type': 'application/json' }
   const body = JSON.stringify(preferences)
-  errorResponse(h, await h.app.inject({ method: 'PUT', url: '/api/me/preferences', headers, payload: '{' }), 400, 'invalid_request')
-  errorResponse(h, await h.app.inject({ method: 'PUT', url: '/api/me/preferences',
+  errorResponse(h, await h.app.inject({ method: 'PUT', url: '/api/user-accounts/me/preferences', headers, payload: '{' }), 400, 'invalid_request')
+  errorResponse(h, await h.app.inject({ method: 'PUT', url: '/api/user-accounts/me/preferences',
     headers: { 'content-type': 'application/json' }, payload: '{' }), 401, 'unauthenticated')
-  errorResponse(h, await h.app.inject({ method: 'PUT', url: '/api/me/preferences',
+  errorResponse(h, await h.app.inject({ method: 'PUT', url: '/api/user-accounts/me/preferences',
     headers: { ...authorization, 'content-type': 'application/octet-stream' }, payload: 'not JSON' }), 415, 'invalid_request')
   h.eligible([preferences])
-  assert.equal((await h.app.inject({ method: 'PUT', url: '/api/me/preferences', headers,
+  assert.equal((await h.app.inject({ method: 'PUT', url: '/api/user-accounts/me/preferences', headers,
     payload: body.padEnd(8192, ' ') })).statusCode, 200)
-  errorResponse(h, await h.app.inject({ method: 'PUT', url: '/api/me/preferences', headers,
+  errorResponse(h, await h.app.inject({ method: 'PUT', url: '/api/user-accounts/me/preferences', headers,
     payload: body.padEnd(8193, ' ') }), 413, 'invalid_request')
-  errorResponse(h, await h.app.inject({ method: 'PUT', url: '/api/me/preferences', headers: { 'content-type': 'application/json' },
+  errorResponse(h, await h.app.inject({ method: 'PUT', url: '/api/user-accounts/me/preferences', headers: { 'content-type': 'application/json' },
     payload: body.padEnd(8193, ' ') }), 401, 'unauthenticated')
   h.eligible([{ user_id: actorId }], [], [], [], [], [], [], [], [], [])
   const created = await h.app.inject({ method: 'POST', url: '/api/communities', headers,
@@ -189,11 +231,11 @@ test('malformed JSON and byte limits preserve authentication precedence and comm
   const profileInsert = h.queries.find(query => query.sql.includes('insert into "public"."community_account_profiles"'))
   assert.deepEqual(profileInsert.parameters.slice(2), ['Test owner', null])
   h.eligible([{ operational_status: 'active' }], [{ role: 'owner', status: 'active' }])
-  const noOp = await h.app.inject({ method: 'POST', url: `${community}/commands`, headers,
-    payload: JSON.stringify({ kind: 'archive', archived: false }).padEnd(32768, ' ') })
+  const noOp = await h.app.inject({ method: 'POST', url: `${community}/staff/commands`, headers,
+    payload: JSON.stringify({ kind: 'restoreCommunity' }).padEnd(32768, ' ') })
   assert.equal(noOp.statusCode, 200)
   assert.deepEqual(noOp.json(), { outcome: 'already_applied', tenantId })
-  for (const url of ['/api/communities', `${community}/commands`]) {
+  for (const url of ['/api/communities', `${community}/staff/commands`]) {
     errorResponse(h, await h.app.inject({ method: 'POST', url, headers,
       payload: '{}'.padEnd(32769, ' ') }), 413, 'invalid_request')
   }
@@ -204,7 +246,7 @@ test('preferences serialize their fixed projection and bind trusted actor/reques
   for (const method of ['GET', 'PUT', 'HEAD']) {
     h.eligible([{ ...preferences, internal_secret: 'omit' }])
     const start = h.queries.length
-    const response = await h.app.inject({ method, url: '/api/me/preferences',
+    const response = await h.app.inject({ method, url: '/api/user-accounts/me/preferences',
       headers: { ...authorization, 'x-request-id': 'caller-controlled' }, ...(method === 'PUT' && { payload: preferences }) })
     assert.equal(response.statusCode, 200)
     assert.equal(response.headers['cache-control'], 'private, no-store')
@@ -219,7 +261,7 @@ test('preferences serialize their fixed projection and bind trusted actor/reques
 test('preferences retain distinct ineligible and missing outcomes', async t => {
   const h = createHttpHarness(t)
   for (const method of ['GET', 'PUT', 'HEAD']) {
-    const options = { method, url: '/api/me/preferences', headers: authorization, ...(method === 'PUT' && { payload: preferences }) }
+    const options = { method, url: '/api/user-accounts/me/preferences', headers: authorization, ...(method === 'PUT' && { payload: preferences }) }
     h.queue([{ allowed: false }])
     errorResponse(h, await h.app.inject(options), 403, 'ineligible', 'private, no-store', method === 'HEAD')
     h.eligible([])
@@ -230,40 +272,39 @@ test('preferences retain distinct ineligible and missing outcomes', async t => {
 test('own profile and request preserve null versus missing; review retains unavailable codes', async t => {
   const h = createHttpHarness(t)
   h.eligible([])
-  const noProfile = await h.app.inject({ url: '/api/me/profile', headers: authorization })
+  const noProfile = await h.app.inject({ url: '/api/user-accounts/me/profile', headers: authorization })
   assert.equal(noProfile.statusCode, 200)
   assert.deepEqual(noProfile.json(), { profile: null })
   h.eligible([{ request: null }])
-  const noRequest = await h.app.inject({ url: `${community}/me/request`, headers: authorization })
+  const noRequest = await h.app.inject({ url: `${community}/accounts/me/entry-request`, headers: authorization })
   assert.equal(noRequest.statusCode, 200)
   assert.deepEqual(noRequest.json(), { request: null })
   const request = { request_id: targetId, kind: 'join', requested_at: '2026-11-04T00:00:00.000Z' }
   h.eligible([{ request: { ...request, internal_secret: 'omit' } }])
-  const pending = await h.app.inject({ url: `${community}/me/request`, headers: authorization })
+  const pending = await h.app.inject({ url: `${community}/accounts/me/entry-request`, headers: authorization })
   assert.equal(pending.statusCode, 200)
   assert.deepEqual(pending.json(), { request })
   h.eligible([])
-  errorResponse(h, await h.app.inject({ url: `${community}/me/request`, headers: authorization }), 404, 'missing')
+  errorResponse(h, await h.app.inject({ url: `${community}/accounts/me/entry-request`, headers: authorization }), 404, 'missing')
+  const review = { method: 'POST', url: `${community}/staff/commands`, headers: authorization,
+    payload: { kind: 'reviewAccount', target: targetId } }
   h.eligible([])
-  errorResponse(h, await h.app.inject({ url: `${community}/accounts/${targetId}/review`, headers: authorization }), 404, 'unavailable')
-  for (const method of ['GET', 'HEAD']) {
-    h.queue([{ allowed: false }])
-    errorResponse(h, await h.app.inject({ method, url: `${community}/accounts/${targetId}/review`, headers: authorization }),
-      403, 'unavailable', 'private, no-store', method === 'HEAD')
-  }
+  errorResponse(h, await h.app.inject(review), 404, 'unavailable')
+  h.queue([{ allowed: false }])
+  errorResponse(h, await h.app.inject(review), 403, 'unavailable')
 })
 
 test('unauthorized history stays a successful empty page; authorized detail fields remain open', async t => {
   const h = createHttpHarness(t)
   h.eligible([])
-  const empty = await h.app.inject({ url: `${community}/history`, headers: authorization })
+  const empty = await h.app.inject({ method: 'POST', url: `${community}/staff/commands`, headers: authorization, payload: { kind: 'audit' } })
   assert.equal(empty.statusCode, 200)
   assert.deepEqual(empty.json(), { rows: [], next: null })
   const entry = { id: targetId, tenant_id: tenantId, action: 'community_approved', target_user_id: null,
     content_key: null, created_at: '2026-11-04T00:00:00.000000Z', created_by: actorId, operation_id: actorId,
     reason: null, details: { future_field: { retained: true } }, categories: ['community_account'] }
   h.eligible([{ ...entry, internal_secret: 'omit' }])
-  const response = await h.app.inject({ url: `${community}/history`, headers: authorization })
+  const response = await h.app.inject({ method: 'POST', url: `${community}/staff/commands`, headers: authorization, payload: { kind: 'audit' } })
   assert.equal(response.statusCode, 200)
   assert.deepEqual(response.json(), { rows: [entry], next: null })
 })
@@ -282,8 +323,7 @@ test('public missing landing/directory map to 404 while a visible empty director
 
 test('community entry withdrawal returns the same state conflict for incompatible facts and a missing delete result', async t => {
   const h = createHttpHarness(t)
-  const input = { method: 'POST', url: `${community}/commands`, headers: authorization,
-    payload: { kind: 'withdraw', requestId: targetId } }
+  const input = { method: 'DELETE', url: `${community}/accounts/me/entry-request?requestId=${targetId}`, headers: authorization }
   const cases = [
     [[{ operational_status: 'active', user_id: null, standing: null }]],
     [[{ operational_status: 'active', user_id: actorId, standing: 'approved' }]],
@@ -315,7 +355,7 @@ test('root error translation preserves application, PostgreSQL, 4xx and unexpect
   for (const [error, status, code] of cases) {
     h.queue(error)
     const before = logs.length
-    errorResponse(h, await h.app.inject({ url: '/api/me/preferences', headers: authorization }), status, code)
+    errorResponse(h, await h.app.inject({ url: '/api/user-accounts/me/preferences', headers: authorization }), status, code)
     assert.equal(logs.length - before, status === 503 ? 1 : 0)
     if (status === 503) assert.deepEqual(logs.at(-1), ['API request failed', h.requests.at(-1).id, error.code ?? 'internal'])
   }
@@ -338,7 +378,7 @@ test('readiness failure stays outside authentication and uses root unavailable t
 test('root not-found keeps Fastify default JSON and does not acquire protected hooks', async t => {
   const h = createHttpHarness(t)
   for (const method of ['GET', 'HEAD']) {
-    for (const url of ['/unknown', '/api/me/not-a-route']) {
+    for (const url of ['/unknown', '/api/user-accounts/me/not-a-route']) {
       const response = await h.app.inject({ method, url, headers: { authorization: 'Bearer invalid' } })
       assert.equal(response.statusCode, 404)
       assert.equal(response.headers['cache-control'], undefined)
@@ -355,7 +395,7 @@ test('a confirmed serialization failure retries the complete authenticated opera
   const h = createHttpHarness(t)
   h.eligible(databaseFailure('40001'))
   h.eligible([preferences])
-  const response = await h.app.inject({ url: '/api/me/preferences', headers: authorization })
+  const response = await h.app.inject({ url: '/api/user-accounts/me/preferences', headers: authorization })
   assert.equal(response.statusCode, 200)
   assert.deepEqual(response.json(), preferences)
   const contexts = h.queries.filter(query => query.sql.includes("begin_actor_context"))
@@ -374,7 +414,7 @@ test('both transient SQLSTATEs exhaust at three complete attempts and preserve t
   for (const code of ['40001', '40P01']) {
     const h = createHttpHarness(t)
     for (let attempt = 0; attempt < 3; attempt++) h.eligible(databaseFailure(code))
-    const response = await h.app.inject({ url: '/api/me/preferences', headers: authorization })
+    const response = await h.app.inject({ url: '/api/user-accounts/me/preferences', headers: authorization })
     assert.equal(response.statusCode, 503)
     assert.equal(response.json().code, 'unavailable')
     const contexts = h.queries.filter(query => query.sql.includes("begin_actor_context"))
@@ -387,7 +427,7 @@ test('a retry checks current eligibility and returns the existing denial without
   const h = createHttpHarness(t)
   h.eligible(databaseFailure('40001'))
   h.queue([{ allowed: false }])
-  const response = await h.app.inject({ url: '/api/me/preferences', headers: authorization })
+  const response = await h.app.inject({ url: '/api/user-accounts/me/preferences', headers: authorization })
   assert.equal(response.statusCode, 403)
   assert.equal(response.json().code, 'ineligible')
   assert.equal(h.queries.filter(query => query.sql.includes('begin_actor_context')).length, 2)
@@ -404,7 +444,7 @@ test('business, state conflict, arbitrary SQL and unconfirmed transport errors a
   ]) {
     const h = createHttpHarness(t)
     h.eligible(failure)
-    const response = await h.app.inject({ url: '/api/me/preferences', headers: authorization })
+    const response = await h.app.inject({ url: '/api/user-accounts/me/preferences', headers: authorization })
     assert.equal(response.statusCode, status)
     assert.equal(response.json().code, code)
     assert.equal(h.queries.filter(query => query.sql.includes('begin_actor_context')).length, 1)
@@ -413,7 +453,7 @@ test('business, state conflict, arbitrary SQL and unconfirmed transport errors a
 
 test('public community reads retry without introducing actor context or eligibility', async t => {
   for (const [url, rows, expected] of [
-    ['/api/community-standings', [[]], []],
+    ['/api/public/community-standings', [[]], []],
     ['/api/public/communities/test-community', [[landing]], landing],
     ['/api/public/communities/test-community/directory', [[{ rows: [] }]], { rows: [], next: null }],
   ]) {
@@ -422,7 +462,7 @@ test('public community reads retry without introducing actor context or eligibil
     const response = await h.app.inject({ url })
     assert.equal(response.statusCode, 200)
     assert.deepEqual(response.json(), expected)
-    assert.equal(response.headers['cache-control'], url === '/api/community-standings' ? undefined : 'no-store')
+    assert.equal(response.headers['cache-control'], url === '/api/public/community-standings' ? undefined : 'no-store')
     assert.equal(h.queries.length, 1 + rows.length)
     assert.ok(h.queries.every(query => !/request.jwt.claim.sub|ct.operation_id/.test(query.sql) && !query.sql.includes('begin_actor_context')))
   }

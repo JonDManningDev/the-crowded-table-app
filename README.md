@@ -1,5 +1,35 @@
 # The Crowded Table
 
+## Document Contents
+
+- [Summary and Features](#summary-and-features)
+- [Current Status](#current-status)
+- [Tech Stack](#tech-stack)
+  - [Client](#client)
+  - [Server](#server)
+  - [Database](#database)
+  - [Authentication](#authentication)
+  - [Shared Development Tooling](#shared-development-tooling)
+- [Directory Structure](#directory-structure)
+  - [Top-level Folders](#top-level-folders)
+  - [Feature-oriented Organization](#feature-oriented-organization)
+    - [Client Pattern](#client-pattern)
+    - [Server Pattern](#server-pattern)
+- [API Documentation](#api-documentation)
+  - [Communities](#communities)
+    - [Public Access and Standing](#public-access-and-standing)
+    - [Creation and Self-service Lifecycle](#creation-and-self-service-lifecycle)
+    - [Staff Commands](#staff-commands)
+    - [Profiles and Preferences](#profiles-and-preferences)
+    - [Configuration and Page Content](#configuration-and-page-content)
+    - [Directories and Account Records](#directories-and-account-records)
+    - [Self-service Participant Permissions](#self-service-participant-permissions)
+  - [User Accounts](#user-accounts)
+  - [Health](#health)
+- [User Views](#user-views)
+- [Local Installation Instructions](#local-installation-instructions)
+- [Verification](#verification)
+
 ## Summary and Features
 
 The Crowded Table is a web app that provides a platform for building, facilitating, and sharing in community through board games and other face-to-face activities. It is a digital tool designed to drive in-person human connection.
@@ -14,7 +44,7 @@ Lastly, threaded throughout the app is the **Discussions** feature. This include
 
 ## Current Status
 
-**Last Updated**: December 2, 2026 at 1:53 PM
+**Last Updated**: December 3, 2026 at 1:50 PM
 
 Some mocked behavior from the original demo still exists. The current focus is polishing up the current code of the API layer and establishing related expectations and verification structures to improve agentic code quality going forward. This should reduce rework and simultaneously increase development speed. Following this QA and training pass, I will return to building out the remaining user_accounts screens and then proceed to the Events and Tables features, with their corresponding slices of the Communities feature.
 
@@ -119,86 +149,67 @@ Supplying the authorization and service layers are typical TypeScript types from
 
 ## API Documentation
 
-The Fastify API handles application data. Authentication itself (including registration, login and password recovery) is handled through Supabase Auth. All application API endpoints require a valid Supabase access token in the `Authorization: Bearer <token>` header, except for the three public community endpoints listed below and health checks. The public community endpoints accept an optional access token, but reject an invalid token if one is supplied. Health checks do not require authentication. Protected operations are subject to the relevant authorization rules, documented in the [intended access matrix](docs/16-intended-access-matrix.md).
-
-In local development, the API is available at `http://127.0.0.1:3001`, and Vite proxies requests under `/api` to that address. The list below describes the 41 explicitly registered HTTP operations. Fastify also provides a corresponding `HEAD` route for each of the 28 `GET` routes, with the same authorization requirements and no response body. For exact path parameters, query parameters, JSON request bodies and response schemas, see the feature's route and TypeBox schema files:
-
-- Communities: [`routes.ts`](server/src/features/communities/routes.ts) and [`json-schema.ts`](server/src/features/communities/json-schema.ts).
-- User Accounts: [`routes.ts`](server/src/features/user-accounts/routes.ts) and [`json-schema.ts`](server/src/features/user-accounts/json-schema.ts).
-
-Application errors use a JSON response containing `code` and `requestId`. In particular, HTTP 409 with `code: "state_conflict"` means the requested operation is incompatible with the current state; it does not necessarily indicate that a previously valid request became stale.
+The Fastify API handles application data. Authentication itself (including registration, login and password recovery) is handled through Supabase Auth. All application API endpoints require a valid Supabase access token in the `Authorization: Bearer <token>` header, except for the three public community endpoints listed below and health checks.
 
 ### Communities
 
 #### Public Access and Standing
 
-- `GET /api/community-standings` — Retrieve the community account standing reference.
+- `GET /api/public/community-standings` — Retrieve the community account standing reference without reserving a community slug.
 - `GET /api/public/communities/:slug` — Retrieve public landing information for a specific community.
 - `GET /api/public/communities/:slug/directory` — List publicly visible community directory entries.
 
-#### Creation and Lifecycle
+#### Creation and Self-service Lifecycle
 
 - `POST /api/communities` — Create a new community.
-- `POST /api/communities/:tenantId/commands` — Execute a community lifecycle command. The JSON body specifies the command with `kind`:
-  - Community participation: `join`, `deactivate`, `reactivate`, `withdraw`, `approve`, `suspend`, `remove`, `clear`.
-  - Staff assignments and permissions: `grant`, `resume`, `revoke`, `reappoint`, `permissions`.
-  - Community archive/restore: `archive` with `archived` set to `true` or `false`.
-  - Each command has its own required fields and authorization conditions.
+- `GET /api/communities/:tenantId/accounts/me/entry-request` — Retrieve the current user's community entry request.
+- `POST /api/communities/:tenantId/accounts/me/entry-request` — Initiate joining the community.
+- `DELETE /api/communities/:tenantId/accounts/me/entry-request` — Withdraw the current user's specified entry request using the required UUID `requestId` query parameter.
+- `POST /api/communities/:tenantId/accounts/me/deactivate` — Deactivate the current user's community account.
+- `POST /api/communities/:tenantId/accounts/me/reactivate` — Reactivate the current user's community account or request return when restricted.
 
-#### Requests and Reviews
+#### Staff Commands
 
-- `GET /api/communities/:tenantId/me/request` — Retrieve the current user's community entry request.
-- `GET /api/communities/:tenantId/accounts/:target/review` — Retrieve information for reviewing a specific community account.
-- `GET /api/communities/:tenantId/staff-candidates` — List eligible candidates for staff appointments.
-- `GET /api/communities/:tenantId/activation-requests` — List pending community entry requests.
+- `POST /api/communities/:tenantId/staff/commands` — Execute a staff-authorized administrative operation. The JSON body specifies the operation with `kind`:
+  - Community account management: `approveJoinRequest`, `suspendAccount`, `removeUserFromCommunity`, `clearAccountRestriction`, `listEntryRequests`, `reviewAccount`, `listAccounts`.
+  - Staff management: `grantStaffAssignment`, `resumeStaffAssignment`, `revokeStaffAssignment`, `reappointStaff`, `updateStaffPermissions`, `listStaffCandidates`, `listStaff`, `readStaff`.
+  - Participant permissions: `listParticipantPermissions`, `readParticipantPermissions`, `updateParticipantPermissions`.
+  - Community administration: `updateDetails`, `updateSettings`, `saveCopy`, `deleteCopy`, `archiveCommunity`, `restoreCommunity`, `audit`.
 
 #### Profiles and Preferences
 
 - `GET /api/communities/:tenantId/accounts/:userId/profile` — Retrieve a specific user's community profile when visible to the requesting user.
-- `PATCH /api/communities/:tenantId/me/profile` — Update the current user's community profile.
-- `GET /api/communities/:tenantId/me/preferences` — Retrieve the current user's community-specific preferences.
-- `PATCH /api/communities/:tenantId/me/preferences` — Update the current user's community-specific preferences.
+- `PATCH /api/communities/:tenantId/accounts/me/profile` — Update the current user's community profile.
+- `GET /api/communities/:tenantId/accounts/me/preferences` — Retrieve the current user's community-specific preferences.
+- `PATCH /api/communities/:tenantId/accounts/me/preferences` — Update the current user's community-specific preferences.
 
 #### Configuration and Page Content
 
 - `GET /api/communities/:tenantId/details` — Retrieve the community's details.
-- `PATCH /api/communities/:tenantId/details` — Update the community's details.
 - `GET /api/communities/:tenantId/settings` — Retrieve the community's settings.
-- `PATCH /api/communities/:tenantId/settings` — Update the community's settings.
 - `GET /api/communities/:tenantId/copy` — Retrieve customized community page content.
-- `PUT /api/communities/:tenantId/copy/:contentKey` — Save custom content for a specific community page content key.
-- `DELETE /api/communities/:tenantId/copy/:contentKey` — Remove a content override, restoring the default content.
 
 #### Directories and Account Records
 
 - `GET /api/communities/:tenantId/directory` — List entries in the community member directory.
-- `GET /api/communities/:tenantId/accounts` — List community account records for the community owner.
 - `GET /api/communities/:tenantId/accounts/:userId` — Retrieve a specific community's account record for a user.
 
-#### Staff and Participant Permissions
+#### Self-service Participant Permissions
 
-- `GET /api/communities/:tenantId/staff` — List community staff records.
-- `GET /api/communities/:tenantId/staff/:userId` — Retrieve a specific user's community staff record.
-- `GET /api/communities/:tenantId/participant-permissions` — List community participant permission records.
-- `GET /api/communities/:tenantId/accounts/:userId/permissions` — Retrieve a specific community account's participant permissions.
-- `PATCH /api/communities/:tenantId/accounts/:userId/permissions` — Update a community account's participant permissions.
-
-#### Audit History
-
-- `GET /api/communities/:tenantId/history` — Retrieve authorized, paginated community audit history.
+- `GET /api/communities/:tenantId/accounts/me/permissions` — Retrieve the current user's own participant permissions.
 
 ### User Accounts
 
-- `GET /api/me/preferences` — Retrieve the current user's account preferences.
-- `PUT /api/me/preferences` — Update the current user's account preferences.
-- `GET /api/me/profile` — Retrieve the current user's global profile.
-- `PUT /api/me/profile` — Save the current user's global profile.
-- `GET /api/me/communities` — List the current user's community relationships.
-- `GET /api/profiles` — Search for discoverable global profiles.
-- `GET /api/profiles/:userId` — Retrieve another user's global profile when visible to the requesting user.
-- `GET /api/me/blocks` — List the users the current user has blocked.
-- `PUT /api/me/blocks/:userId` — Block a user.
-- `DELETE /api/me/blocks/:userId` — Unblock a user.
+- `GET /api/user-accounts/me/preferences` — Retrieve the current user's account preferences.
+- `PUT /api/user-accounts/me/preferences` — Update the current user's account preferences.
+- `GET /api/user-accounts/me/profile` — Retrieve the current user's global profile.
+- `PUT /api/user-accounts/me/profile` — Save the current user's global profile.
+- `GET /api/user-accounts/me/communities` — List the current user's community relationships.
+- `GET /api/user-accounts/profiles` — Search for discoverable global profiles.
+- `GET /api/user-accounts/profiles/:userId` — Retrieve another user's global profile when visible to the requesting user.
+- `GET /api/user-accounts/me/blocks` — List the users the current user has blocked.
+- `PUT /api/user-accounts/me/blocks/:userId` — Block a user.
+- `DELETE /api/user-accounts/me/blocks/:userId` — Unblock a user.
 
 ### Health
 
@@ -288,5 +299,3 @@ For focused verification:
 - `npm run test:standards -w server` — Server coding and architectural standards tests.
 - `npm run test:local -w server` — Local API integration tests (requires the configured local stack).
 - `npm run verify:types` — Verify checked-in generated database types against the local schema. Use `npm run regen:types` after intentional schema changes.
-
-Passing CI does not replace real-database, migration replay/upgrade, authorization, concurrency or browser checks required by an implementation specification. See the [implementation status](docs/12-implementation-status.md) for recorded verification results, the [Supabase README](supabase/README.md#local-development) for database tooling, and the [Windows verification guide](docs/agents/windows-verification.md) for PowerShell and sandbox troubleshooting.

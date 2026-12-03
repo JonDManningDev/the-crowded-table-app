@@ -114,28 +114,28 @@ test('real local operations retry with fresh authorization and one committed out
       country: 'HN', timezone: 'UTC', region: '', city: '', profile: { displayName: 'Owner', bio: null } }, 201)
     const tenant = created.tenantId, path = '/api/communities/' + tenant
     tenants.push(tenant)
-    const command = (actor, input) => request(controlApp, actor, path + '/commands', input)
-    const settings = input => request(controlApp, owner, path + '/settings', input, 200, input ? 'PATCH' : 'GET')
-    const join = { kind: 'join', profile: { displayName: 'Retry member', bio: null } }
+    const command = (actor, input) => request(controlApp, actor, path + '/staff/commands', input)
+    const settings = input => input ? command(owner, { kind: 'updateSettings', ...input }) : request(controlApp, owner, path + '/settings')
+    const join = { profile: { displayName: 'Retry member', bio: null } }
     await settings({ auto_approve_users: true, allow_public_directory_visibility: true })
-    await command(manager, join)
-    await command(owner, { kind: 'grant', target: manager.id })
-    await command(owner, { kind: 'permissions', target: manager.id, permissions: { can_manage_settings: true } })
+    await request(controlApp, manager, path + '/accounts/me/entry-request', join)
+    await command(owner, { kind: 'grantStaffAssignment', target: manager.id })
+    await command(owner, { kind: 'updateStaffPermissions', target: manager.id, permissions: { can_manage_settings: true } })
     await settings({ auto_approve_users: false })
 
     await t.test('unrestricted reactivation saves one submission and restricted reactivation reads requests after locking', async () => {
       const applicant = await user()
-      const { requestId } = await command(applicant, join)
-      await command(applicant, { kind: 'withdraw', requestId })
+      const { requestId } = await request(controlApp, applicant, path + '/accounts/me/entry-request', join)
+      await request(controlApp, applicant, path + '/accounts/me/entry-request?requestId=' + requestId, undefined, 200, 'DELETE')
       const noFault = { match: /never/, codes: [] }
-      const reactivate = () => faulted(applicant, path + '/commands', { kind: 'reactivate' }, noFault)
-      const review = () => request(controlApp, owner, path + '/accounts/' + applicant.id + '/review')
+      const reactivate = () => faulted(applicant, path + '/accounts/me/reactivate', undefined, noFault)
+      const review = () => request(controlApp, owner, path + '/staff/commands', { kind: 'reviewAccount', target: applicant.id })
 
       const unrestricted = await reactivate()
       assert.equal(unrestricted.value.outcome, 'pending')
       assert.equal(unrestricted.queries.length, 8)
-      await command(owner, { kind: 'approve', requestId: unrestricted.value.requestId, revision: (await review()).revision })
-      await command(owner, { kind: 'remove', target: applicant.id, revision: (await review()).revision })
+      await command(owner, { kind: 'approveJoinRequest', requestId: unrestricted.value.requestId, revision: (await review()).revision })
+      await command(owner, { kind: 'removeUserFromCommunity', target: applicant.id, revision: (await review()).revision })
 
       const restricted = await reactivate()
       assert.equal(restricted.value.outcome, 'review_requested')
@@ -153,12 +153,12 @@ test('real local operations retry with fresh authorization and one committed out
       const locksTargetAccount = ({ text }) => text.includes('from "community_accounts"') && text.includes('for update')
       const locksTargetAuth = ({ text }) => text.includes('app_private.auth_identity_eligible')
 
-      const denied = await faulted(manager, path + '/commands', { kind: 'grant', target: owner.id }, noFault, 403)
+      const denied = await faulted(manager, path + '/staff/commands', { kind: 'grantStaffAssignment', target: owner.id }, noFault, 403)
       assert.equal(denied.value.code, 'forbidden')
       assert.equal(denied.queries.some(locksTargetAccount), false)
       assert.equal(denied.queries.some(locksTargetAuth), false)
 
-      const conflict = await faulted(owner, path + '/commands', { kind: 'grant', target: manager.id }, noFault, 409)
+      const conflict = await faulted(owner, path + '/staff/commands', { kind: 'grantStaffAssignment', target: manager.id }, noFault, 409)
       assert.equal(conflict.value.code, 'state_conflict')
       assert.equal(conflict.queries.some(locksTargetAccount), true)
       assert.equal(conflict.queries.some(locksTargetAuth), false)
@@ -174,7 +174,7 @@ test('real local operations retry with fresh authorization and one committed out
         if (operation === 'copy') assert.deepEqual(read.value, { rows: [] })
         else assert.equal(read.value.id ?? read.value.tenant_id, tenant)
       }
-      const write = await faulted(owner, path + '/details', { city: 'Submission-count fixture' }, noFault, 200, 'PATCH')
+      const write = await faulted(owner, path + '/staff/commands', { kind: 'updateDetails', city: 'Submission-count fixture' }, noFault, 200, 'POST')
       assert.equal(write.value.city, 'Submission-count fixture')
       assert.equal(write.value.updated_by, owner.id)
       assert.equal(write.queries.length, 8)
@@ -203,10 +203,10 @@ test('real local operations retry with fresh authorization and one committed out
 
     await t.test('history uses four submissions and validates cursors before selecting the page', async () => {
       const noFault = { match: /never/, codes: [] }
-      const read = await faulted(owner, path + '/history', undefined, noFault, 200, 'GET')
+      const read = await faulted(owner, path + '/staff/commands', { kind: 'audit' }, noFault, 200, 'POST')
       assert.ok(read.value.rows.length > 0)
       assert.equal(read.queries.length, 4)
-      const invalid = await faulted(owner, path + '/history?cursor=garbage', undefined, noFault, 400, 'GET')
+      const invalid = await faulted(owner, path + '/staff/commands', { kind: 'audit', cursor: 'garbage' }, noFault, 400, 'POST')
       assert.equal(invalid.value.code, 'invalid_cursor')
       assert.equal(invalid.queries.length, 3)
     })
@@ -214,29 +214,29 @@ test('real local operations retry with fresh authorization and one committed out
     await t.test('join saves a database submission for new applicants and keeps the repeated join count', async () => {
       const pendingApplicant = await user(), automaticApplicant = await user()
       const noFault = { match: /never/, codes: [] }
-      const pending = await faulted(pendingApplicant, path + '/commands', join, noFault)
+      const pending = await faulted(pendingApplicant, path + '/accounts/me/entry-request', join, noFault)
       assert.equal(pending.value.outcome, 'pending')
       assert.ok(pending.value.requestId)
-      const repeated = await faulted(pendingApplicant, path + '/commands', join, noFault)
+      const repeated = await faulted(pendingApplicant, path + '/accounts/me/entry-request', join, noFault)
       assert.deepEqual(repeated.value, { outcome: 'already_applied', tenantId: tenant })
 
       await settings({ auto_approve_users: true })
       try {
-        const automatic = await faulted(automaticApplicant, path + '/commands', join, noFault)
+        const automatic = await faulted(automaticApplicant, path + '/accounts/me/entry-request', join, noFault)
         assert.deepEqual(automatic.value, { outcome: 'approved', tenantId: tenant })
         assert.deepEqual([pending.queries.length, automatic.queries.length, repeated.queries.length], [11, 10, 5])
       } finally { await settings({ auto_approve_users: false }) }
     })
 
     await t.test('two failed join attempts roll back accounts, requests and event/categories before one success', async () => {
-      const result = await faulted(member, path + '/commands', join,
+      const result = await faulted(member, path + '/accounts/me/entry-request', join,
         { match: /insert into "tenant_admin_actions"/, codes: ['40001', '40P01'] })
       assert.equal(result.attempts, 3)
       const contexts = result.queries.filter(query => query.text.includes('begin_actor_context'))
       assert.equal(contexts.length, 3)
       assert.ok(contexts.every(query => query.parameters[2] === tenant))
       assert.equal(result.queries.filter(query => query.text.includes('for update')).length >= 3, true)
-      const own = await request(controlApp, member, path + '/me/request')
+      const own = await request(controlApp, member, path + '/accounts/me/entry-request')
       assert.equal(own.request.request_id, result.value.requestId)
       const committed = await events(result.operation)
       assert.equal(committed.length, 1)
@@ -246,60 +246,60 @@ test('real local operations retry with fresh authorization and one committed out
     })
 
     await t.test('failure after batched audit insertion rolls back mutation, event and categories before one retry', async () => {
-      const result = await faulted(owner, path + '/accounts/' + member.id + '/permissions',
-        { can_post_public_events: true },
-        { match: /insert into "tenant_admin_actions"/, codes: ['40001'] }, 200, 'PATCH')
+      const result = await faulted(owner, path + '/staff/commands',
+        { kind: 'updateParticipantPermissions', userId: member.id, can_post_public_events: true },
+        { match: /insert into "tenant_admin_actions"/, codes: ['40001'] }, 200)
       assert.equal(result.attempts, 2)
       const committed = await events(result.operation)
       assert.equal(committed.length, 1)
       assert.equal(committed[0].action, 'community_permissions_changed')
       assert.deepEqual(committed[0].details, { before: false, after: true })
       assert.deepEqual(committed[0].categories, ['community_account'])
-      const noop = await faulted(owner, path + '/accounts/' + member.id + '/permissions',
-        { can_post_public_events: true }, { match: /never/, codes: [] }, 200, 'PATCH')
+      const noop = await faulted(owner, path + '/staff/commands',
+        { kind: 'updateParticipantPermissions', userId: member.id, can_post_public_events: true }, { match: /never/, codes: [] }, 200)
       assert.deepEqual(await events(noop.operation), [])
     })
 
     await t.test('participant-permission retry uses current authority and leaves the rolled-back change unapplied', async () => {
-      await command(owner, { kind: 'permissions', target: manager.id, permissions: { can_manage_community_permissions: true } })
-      const url = path + '/accounts/' + member.id + '/permissions'
-      const result = await faulted(manager, url, { can_post_public_events: false }, {
+      await command(owner, { kind: 'updateStaffPermissions', target: manager.id, permissions: { can_manage_community_permissions: true } })
+      const url = path + '/staff/commands'
+      const result = await faulted(manager, url, { kind: 'updateParticipantPermissions', userId: member.id, can_post_public_events: false }, {
         match: /insert into "tenant_admin_actions"/,
         codes: ['40P01'],
         afterRollback: () => command(owner, {
-          kind: 'permissions', target: manager.id, permissions: { can_manage_community_permissions: false },
+          kind: 'updateStaffPermissions', target: manager.id, permissions: { can_manage_community_permissions: false },
         }),
-      }, 403, 'PATCH')
+      }, 403)
       assert.equal(result.attempts, 2)
       assert.equal(result.value.code, 'forbidden')
       const contexts = result.queries.filter(query => query.text.includes('begin_actor_context'))
       assert.deepEqual(contexts.map(query => query.parameters[2]), [tenant, tenant])
       assert.deepEqual(await events(result.operation), [])
-      assert.equal((await request(controlApp, owner, url)).can_post_public_events, true)
+      assert.equal((await request(controlApp, owner, url, { kind: 'readParticipantPermissions', userId: member.id })).can_post_public_events, true)
     })
 
     await t.test('failure after audit batch leaves neither mutation nor event committed', async () => {
-      const result = await faulted(owner, path + '/accounts/' + member.id + '/permissions',
-        { can_post_public_events: false },
-        { match: /insert into "tenant_admin_actions"/, codes: ['23505'] }, 503, 'PATCH')
+      const result = await faulted(owner, path + '/staff/commands',
+        { kind: 'updateParticipantPermissions', userId: member.id, can_post_public_events: false },
+        { match: /insert into "tenant_admin_actions"/, codes: ['23505'] }, 503)
       assert.equal(result.attempts, 1)
       assert.deepEqual(await events(result.operation), [])
-      const current = await request(controlApp, owner, path + '/accounts/' + member.id + '/permissions')
+      const current = await request(controlApp, owner, path + '/staff/commands', { kind: 'readParticipantPermissions', userId: member.id })
       assert.equal(current.can_post_public_events, true)
     })
 
     await t.test('a confirmed failure at commit retries and commits one configuration event', async () => {
-      const result = await faulted(owner, path + '/settings', { pause_community_events: true },
-        { match: /^commit$/, codes: ['40001'] }, 200, 'PATCH')
+      const result = await faulted(owner, path + '/staff/commands', { kind: 'updateSettings', pause_community_events: true },
+        { match: /^commit$/, codes: ['40001'] }, 200, 'POST')
       assert.equal(result.attempts, 2)
       assert.equal(result.value.pause_community_events, true)
       assert.equal((await events(result.operation)).length, 1)
     })
 
     await t.test('permission revocation after rollback denies the fresh attempt and leaves no failed event', async () => {
-      const result = await faulted(manager, path + '/settings', { pause_community_events: false },
+      const result = await faulted(manager, path + '/staff/commands', { kind: 'updateSettings', pause_community_events: false },
         { match: /update "public"\."tenant_settings"/, codes: ['40001'], afterRollback: () =>
-          command(owner, { kind: 'permissions', target: manager.id, permissions: { can_manage_settings: false } }) }, 403, 'PATCH')
+          command(owner, { kind: 'updateStaffPermissions', target: manager.id, permissions: { can_manage_settings: false } }) }, 403, 'POST')
       assert.equal(result.attempts, 2)
       assert.equal(result.value.code, 'forbidden')
       assert.equal((await settings()).pause_community_events, true)
@@ -307,9 +307,9 @@ test('real local operations retry with fresh authorization and one committed out
     })
 
     await t.test('Auth ban after rollback prevents the second attempt from repeating the preference write', async () => {
-      const before = await request(controlApp, member, '/api/me/preferences')
+      const before = await request(controlApp, member, '/api/user-accounts/me/preferences')
       try {
-        const result = await faulted(member, '/api/me/preferences', { ...before, enable_matchmaking: !before.enable_matchmaking },
+        const result = await faulted(member, '/api/user-accounts/me/preferences', { ...before, enable_matchmaking: !before.enable_matchmaking },
           { match: /update "user_accounts"/, codes: ['40P01'], afterRollback: async () => {
             assert.ifError((await authAdmin.updateUserById(member.id, { ban_duration: '24h' })).error)
           } }, 403, 'PUT')
@@ -324,10 +324,10 @@ test('real local operations retry with fresh authorization and one committed out
     await t.test('an Auth ban after rollback excludes scoped configuration work on retry', async () => {
       const before = await settings()
       try {
-        const result = await faulted(owner, path + '/settings', { pause_community_events: !before.pause_community_events },
+        const result = await faulted(owner, path + '/staff/commands', { kind: 'updateSettings', pause_community_events: !before.pause_community_events },
           { match: /update "public"\."tenant_settings"/, codes: ['40P01'], afterRollback: async () => {
             assert.ifError((await authAdmin.updateUserById(owner.id, { ban_duration: '24h' })).error)
-          } }, 403, 'PATCH')
+          } }, 403, 'POST')
         assert.equal(result.attempts, 2)
         assert.equal(result.value.code, 'ineligible')
         const contexts = result.queries.filter(query => query.text.includes('begin_actor_context'))
@@ -341,16 +341,16 @@ test('real local operations retry with fresh authorization and one committed out
 
     await t.test('a withdrawal that fails before commit preserves the request and rolls back the audit', async () => {
       const applicant = await user()
-      const { requestId } = await command(applicant, join)
-      const requestPath = path + '/me/request'
-      const reviewPath = path + '/accounts/' + applicant.id + '/review'
+      const { requestId } = await request(controlApp, applicant, path + '/accounts/me/entry-request', join)
+      const requestPath = path + '/accounts/me/entry-request'
+      const reviewInput = { kind: 'reviewAccount', target: applicant.id }
       const pending = await request(controlApp, applicant, requestPath)
-      const review = await request(controlApp, applicant, reviewPath)
+      const review = await command(owner, reviewInput)
       assert.equal(pending.request.request_id, requestId)
       assert.equal(review.standing, 'pending')
 
-      const result = await faulted(applicant, path + '/commands', { kind: 'withdraw', requestId },
-        { match: /^commit$/, codes: ['23505'] }, 503)
+      const result = await faulted(applicant, path + '/accounts/me/entry-request?requestId=' + requestId, undefined,
+        { match: /^commit$/, codes: ['23505'] }, 503, 'DELETE')
       assert.equal(result.attempts, 1)
       assert.deepEqual(result.value, { code: 'unavailable', requestId: result.operation })
       const facts = result.queries.filter(({ text }) => /from "public"\."(?:tenants|community_accounts)"/.test(text))
@@ -365,29 +365,30 @@ test('real local operations retry with fresh authorization and one committed out
       assert.ok(audit >= 0 && audit < commit && commit < rollback,
         'withdrawal audit batch precede the failed commit and rollback')
       assert.deepEqual(await request(controlApp, applicant, requestPath), pending)
-      assert.deepEqual(await request(controlApp, applicant, reviewPath), review)
+      assert.deepEqual(await command(owner, reviewInput), review)
       assert.deepEqual(await events(result.operation), [])
     })
 
     await t.test('a request approved between attempts becomes stale and cannot be replayed', async () => {
-      const own = await request(controlApp, member, path + '/me/request')
-      const review = await request(controlApp, owner, path + '/accounts/' + member.id + '/review')
-      const input = { kind: 'withdraw', requestId: own.request.request_id }
-      const result = await faulted(member, path + '/commands', input,
+      const own = await request(controlApp, member, path + '/accounts/me/entry-request')
+      const review = await request(controlApp, owner, path + '/staff/commands', { kind: 'reviewAccount', target: member.id })
+      const requestId = own.request.request_id
+      const withdrawalPath = path + '/accounts/me/entry-request?requestId=' + requestId
+      const result = await faulted(member, withdrawalPath, undefined,
         { match: /insert into "tenant_admin_actions"/, codes: ['40001'], afterRollback: () =>
-          command(owner, { kind: 'approve', requestId: input.requestId, revision: review.revision }) }, 409)
+          command(owner, { kind: 'approveJoinRequest', requestId, revision: review.revision }) }, 409, 'DELETE')
       assert.equal(result.attempts, 2)
       assert.equal(result.value.code, 'state_conflict')
       assert.deepEqual(await events(result.operation), [])
-      const replay = await faulted(member, path + '/commands', input, { match: /never/, codes: [] }, 409)
+      const replay = await faulted(member, withdrawalPath, undefined, { match: /never/, codes: [] }, 409, 'DELETE')
       assert.equal(replay.attempts, 1)
-      assert.equal((await request(controlApp, owner, path + '/accounts/' + member.id + '/review')).standing, 'approved')
+      assert.equal((await request(controlApp, owner, path + '/staff/commands', { kind: 'reviewAccount', target: member.id })).standing, 'approved')
     })
 
     await t.test('three failures exhaust unchanged HTTP errors and roll back all configuration events', async () => {
       for (const code of ['40001', '40P01']) {
-        const result = await faulted(owner, path + '/settings', { pause_community_events: false },
-          { match: /update "public"\."tenant_settings"/, codes: [code, code, code] }, 503, 'PATCH')
+        const result = await faulted(owner, path + '/staff/commands', { kind: 'updateSettings', pause_community_events: false },
+          { match: /update "public"\."tenant_settings"/, codes: [code, code, code] }, 503, 'POST')
         assert.equal(result.attempts, 3)
         assert.equal(result.value.code, 'unavailable')
         assert.equal(result.value.requestId, result.operation)
@@ -397,16 +398,16 @@ test('real local operations retry with fresh authorization and one committed out
     })
 
     await t.test('an arbitrary PostgreSQL error rolls back without retry', async () => {
-      const result = await faulted(owner, path + '/settings', { pause_community_events: false },
-        { match: /update "public"\."tenant_settings"/, codes: ['23505'] }, 503, 'PATCH')
+      const result = await faulted(owner, path + '/staff/commands', { kind: 'updateSettings', pause_community_events: false },
+        { match: /update "public"\."tenant_settings"/, codes: ['23505'] }, 503, 'POST')
       assert.equal(result.attempts, 1)
       assert.deepEqual(await events(result.operation), [])
       assert.equal((await settings()).pause_community_events, true)
     })
 
     await t.test('a lost commit acknowledgement is not replayed and an explicit repeated save stays a no-op', async () => {
-      const result = await faulted(owner, path + '/settings', { pause_community_events: false },
-        { match: /never/, codes: [], loseCommitAcknowledgement: true }, 503, 'PATCH')
+      const result = await faulted(owner, path + '/staff/commands', { kind: 'updateSettings', pause_community_events: false },
+        { match: /never/, codes: [], loseCommitAcknowledgement: true }, 503, 'POST')
       assert.equal(result.attempts, 1)
       assert.equal((await settings()).pause_community_events, false)
       const committed = await events(result.operation)
@@ -429,27 +430,27 @@ test('real local operations retry with fresh authorization and one committed out
     })
 
     await t.test('block retries preserve idempotency independently of profile visibility', async()=>{
-      await request(controlApp,manager,'/api/me/profile',{display_name:'Block target',bio:null},200,'PUT')
-      const url='/api/me/blocks/'+manager.id, input={confirmed:true}
+      await request(controlApp,manager,'/api/user-accounts/me/profile',{display_name:'Block target',bio:null},200,'PUT')
+      const url='/api/user-accounts/me/blocks/'+manager.id, input={confirmed:true}
       const result=await faulted(owner,url,input,{match:/insert into public.user_account_blocks/,codes:['40001','40P01']},200,'PUT')
       assert.equal(result.attempts,3)
       assert.equal(result.queries.filter(q=>q.text.includes('insert into public.user_account_blocks')).length,3)
-      assert.equal((await request(controlApp,owner,'/api/me/blocks')).rows.length,1)
+      assert.equal((await request(controlApp,owner,'/api/user-accounts/me/blocks')).rows.length,1)
       await request(controlApp,owner,url,undefined,200,'DELETE')
       const hidden=await faulted(owner,url,input,{match:/insert into public.user_account_blocks/,codes:['40001'],
-        afterRollback:()=>request(controlApp,manager,'/api/me/preferences',{
+        afterRollback:()=>request(controlApp,manager,'/api/user-accounts/me/preferences',{
           user_is_discoverable:false,enable_matchmaking:true,allow_direct_messages:true},200,'PUT')},200,'PUT')
       assert.equal(hidden.attempts,2)
-      assert.equal((await request(controlApp,owner,'/api/me/blocks')).rows.length,1)
+      assert.equal((await request(controlApp,owner,'/api/user-accounts/me/blocks')).rows.length,1)
       await request(controlApp,owner,url,undefined,200,'DELETE')
       const arbitrary=await faulted(owner,url,input,{match:/insert into public.user_account_blocks/,codes:['23505']},503,'PUT')
       assert.equal(arbitrary.attempts,1)
-      assert.equal((await request(controlApp,owner,'/api/me/blocks')).rows.length,0)
+      assert.equal((await request(controlApp,owner,'/api/user-accounts/me/blocks')).rows.length,0)
       const uncertain=await faulted(owner,url,input,{match:/^never$/,codes:[],loseCommitAcknowledgement:true},503,'PUT')
       assert.equal(uncertain.attempts,1)
-      assert.equal((await request(controlApp,owner,'/api/me/blocks')).rows.length,1)
+      assert.equal((await request(controlApp,owner,'/api/user-accounts/me/blocks')).rows.length,1)
       await request(controlApp,owner,url,input,200,'PUT')
-      assert.equal((await request(controlApp,owner,'/api/me/blocks')).rows.length,1)
+      assert.equal((await request(controlApp,owner,'/api/user-accounts/me/blocks')).rows.length,1)
       await request(controlApp,owner,url,undefined,200,'DELETE')
       await request(controlApp,owner,url,undefined,200,'DELETE')
     })

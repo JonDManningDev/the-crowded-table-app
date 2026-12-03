@@ -7,9 +7,9 @@ import { readAccountPreferencesSchema, saveAccountPreferencesSchema,
   discoverGlobalProfilesSchema, readOtherGlobalProfileSchema,
   listAccountBlocksSchema, blockUserSchema, unblockUserSchema } from './json-schema.ts'
 
-export const preferencesPath = '/api/me/preferences'
-const ownProfilePath = '/api/me/profile'
-const myCommunitiesPath = '/api/me/communities'
+const preferencesPath = '/api/user-accounts/me/preferences'
+const ownProfilePath = '/api/user-accounts/me/profile'
+const myCommunitiesPath = '/api/user-accounts/me/communities'
 
 export const userAccountRoutes: FastifyPluginAsyncTypebox<UserAccountRoutesOptions> = async (routes, { service }) => {
   // Account preferences
@@ -34,16 +34,16 @@ export const userAccountRoutes: FastifyPluginAsyncTypebox<UserAccountRoutesOptio
     service.listMyCommunities(getAuthenticatedContext(request), request.query))
 
   // Global profiles
-  routes.get('/api/profiles', { schema: discoverGlobalProfilesSchema }, request =>
+  routes.get('/api/user-accounts/profiles', { schema: discoverGlobalProfilesSchema }, request =>
     service.discoverGlobalProfiles(getAuthenticatedContext(request), request.query))
-  routes.get('/api/profiles/:userId', { schema: readOtherGlobalProfileSchema }, request =>
+  routes.get('/api/user-accounts/profiles/:userId', { schema: readOtherGlobalProfileSchema }, request =>
     service.readOtherGlobalProfile(getAuthenticatedContext(request), request.params.userId))
 
   // Account blocks
-  routes.get('/api/me/blocks', { schema: listAccountBlocksSchema }, request =>
+  routes.get('/api/user-accounts/me/blocks', { schema: listAccountBlocksSchema }, request =>
     service.listAccountBlocks(getAuthenticatedContext(request), request.query))
-  routes.put('/api/me/blocks/:userId', { schema: blockUserSchema }, request =>
+  routes.put('/api/user-accounts/me/blocks/:userId', { schema: blockUserSchema }, request =>
     service.blockUser(getAuthenticatedContext(request), request.params.userId))
-  routes.delete('/api/me/blocks/:userId', { schema: unblockUserSchema }, request =>
+  routes.delete('/api/user-accounts/me/blocks/:userId', { schema: unblockUserSchema }, request =>
     service.unblockUser(getAuthenticatedContext(request), request.params.userId))
 }

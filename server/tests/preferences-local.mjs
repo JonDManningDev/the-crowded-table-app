@@ -8,9 +8,9 @@ import pg from 'pg'
 import { buildApi } from '../src/app.ts'
 import { verifyBearer } from '../src/token-verifier.ts'
 import { checkRuntime, connectDatabase } from '../src/database.ts'
-import { preferencesPath } from '../src/features/user-accounts/routes.ts'
 import { sql } from 'kysely'
 
+const preferencesPath = '/api/user-accounts/me/preferences'
 const local = localStack()
 const runtimeUrl = new URL(process.env.DATABASE_URL)
 for (const endpoint of [new URL(local.API_URL), new URL(local.DB_URL), runtimeUrl]) {

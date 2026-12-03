@@ -37,7 +37,7 @@ async function user() {
 let base
 async function send(viewer, path, body, expected = 200, method = body ? 'POST' : 'GET') {
   const response = await fetch(base + path, { method,
-    headers: { Authorization: 'Bearer ' + viewer.token, 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + viewer.token, ...(body && { 'Content-Type': 'application/json' }) },
     ...(body && { body: JSON.stringify(body) }) })
   const data = await response.json()
   assert.equal(response.status, expected, JSON.stringify(data))
@@ -62,17 +62,17 @@ try {
   base=await app.listen({host:'127.0.0.1',port:0})
   const owner=await user(), member=await user(), other=await user(), pending=await user(), outsider=await user()
   const tenant=await community(owner), unrelated=await community(outsider)
-  const command=(actor,body)=>send(actor,'/api/communities/'+tenant+'/commands',body)
-  const profile=(actor,body,status=200,scope=tenant)=>http(actor,'/api/communities/'+scope+'/me/profile','PATCH',body,status)
-  const prefs=(actor,body,status=200,scope=tenant)=>http(actor,'/api/communities/'+scope+'/me/preferences',body?'PATCH':'GET',body,status)
-  const summaries=(actor,query={},status=200)=>http(actor,'/api/me/communities?'+new URLSearchParams(query),'GET',undefined,status)
-  const global=(actor,body,status=200)=>http(actor,'/api/me/profile',body?'PUT':'GET',body,status)
-  const review=actor=>send(owner,'/api/communities/'+tenant+'/accounts/'+actor.id+'/review')
-  const join={kind:'join',profile:{displayName:'  Initial curated  ',bio:'  Join bio  '}}
-  await command(pending,join)
-  await send(owner,'/api/communities/'+tenant+'/settings',{auto_approve_users:true},200,'PATCH')
-  await command(member,join)
-  await command(other,join)
+  const command=(actor,body)=>send(actor,'/api/communities/'+tenant+'/staff/commands',body)
+  const profile=(actor,body,status=200,scope=tenant)=>http(actor,'/api/communities/'+scope+'/accounts/me/profile','PATCH',body,status)
+  const prefs=(actor,body,status=200,scope=tenant)=>http(actor,'/api/communities/'+scope+'/accounts/me/preferences',body?'PATCH':'GET',body,status)
+  const summaries=(actor,query={},status=200)=>http(actor,'/api/user-accounts/me/communities?'+new URLSearchParams(query),'GET',undefined,status)
+  const global=(actor,body,status=200)=>http(actor,'/api/user-accounts/me/profile',body?'PUT':'GET',body,status)
+  const review=actor=>send(owner,'/api/communities/'+tenant + '/staff/commands', { kind: 'reviewAccount', target: actor.id })
+  const join={ profile:{displayName:'  Initial curated  ',bio:'  Join bio  '}}
+  await send(pending, '/api/communities/'+tenant + '/accounts/me/entry-request', join)
+  await send(owner,'/api/communities/'+tenant+'/staff/commands',{kind:'updateSettings',auto_approve_users:true},200,'POST')
+  await send(member, '/api/communities/'+tenant + '/accounts/me/entry-request', join)
+  await send(other, '/api/communities/'+tenant + '/accounts/me/entry-request', join)
   const initialOwner=await http(owner,'/api/communities/'+tenant+'/accounts/'+owner.id+'/profile')
   assert.equal(initialOwner.display_name,'Owner');assert.equal(initialOwner.bio,'Owner bio')
   const initialMember=await http(member,'/api/communities/'+tenant+'/accounts/'+member.id+'/profile')
@@ -92,8 +92,8 @@ try {
   for(const bad of [{display_name:' ' ,bio:null},{display_name:'x'.repeat(81),bio:null},
     {display_name:'Valid',bio:'x'.repeat(2001)},{display_name:'Name',bio:null,user_id:other.id},
     {display_name:'Name',bio:null,created_by:owner.id},{display_name:'Name'}]) await global(member,bad,400)
-  await http(null,'/api/me/profile','GET',undefined,401)
-  await http(member,'/api/me/profile?user_id='+other.id,'GET',undefined,400)
+  await http(null,'/api/user-accounts/me/profile','GET',undefined,401)
+  await http(member,'/api/user-accounts/me/profile?user_id='+other.id,'GET',undefined,400)
   await profile(member,{display_name:'  Curated  ',bio:'  '})
   const stored=(await admin.query('select display_name,bio,created_by,updated_by from public.community_account_profiles where tenant_id=$1 and user_id=$2',[tenant,member.id])).rows[0]
   assert.deepEqual(stored,{display_name:'Curated',bio:null,created_by:member.id,updated_by:member.id})
@@ -119,7 +119,7 @@ try {
   assert.equal(card.is_member,true)
   assert.deepEqual(Object.keys(card).sort(),['id','name','city','state_province','country_code','operational_status','created_at','is_owned','is_managed','is_member'].sort())
   assert.deepEqual((await summaries(member,{filter:'managed'})).rows,[])
-  await command(owner,{kind:'grant',target:member.id})
+  await command(owner,{kind:'grantStaffAssignment',target:member.id})
   assert.equal((await summaries(member,{filter:'managed'})).rows[0].id,tenant)
   assert.equal((await summaries(owner,{filter:'owned'})).rows[0].id,tenant)
   assert.deepEqual((await summaries(member,{filter:'owned'})).rows,[])
@@ -186,13 +186,13 @@ try {
     }
   } finally { await admin.query('rollback') }
 
-  await command(owner,{kind:'suspend',target:member.id,revision:(await review(member)).revision,reason:'Fixture'})
+  await command(owner,{kind:'suspendAccount',target:member.id,revision:(await review(member)).revision,reason:'Fixture'})
   await profile(member,{display_name:'Suspended self',bio:null})
   await prefs(member,{allow_direct_messages:false},404)
   assert.equal((await summaries(member)).rows[0].is_member,true)
   assert.equal((await summaries(member)).rows[0].is_managed,false)
-  await command(owner,{kind:'clear',target:member.id,revision:(await review(member)).revision})
-  await command(member,{kind:'deactivate'})
+  await command(owner,{kind:'clearAccountRestriction',target:member.id,revision:(await review(member)).revision})
+  await send(member, '/api/communities/'+tenant + '/accounts/me/deactivate', undefined, 200, 'POST')
   await profile(member,{display_name:'Inactive',bio:null},404)
   await prefs(member,{show_global_profile:true},404)
   // Standing/edit authority moved to API policy. A defective scoped runtime
@@ -210,8 +210,8 @@ try {
   }),/rollback runtime standing probe/)
   assert.equal((await prefs(member)).show_global_profile,false)
   assert.deepEqual((await summaries(member)).rows,[])
-  await command(member,{kind:'reactivate'})
-  await command(owner,{kind:'archive',archived:true})
+  await send(member, '/api/communities/'+tenant + '/accounts/me/reactivate', undefined, 200, 'POST')
+  await command(owner,{kind: 'archiveCommunity'})
   assert.equal((await summaries(member)).rows[0].operational_status,'archived')
   await prefs(member,undefined,404)
   assert.ok(await prefs(owner))
@@ -223,7 +223,7 @@ try {
     assert.deepEqual((await sql`select user_id,show_global_profile from public.community_account_preferences where tenant_id=${tenant}`.execute(tx)).rows,[])
     assert.deepEqual((await sql`select * from public.community_account_profiles where tenant_id=${tenant}`.execute(tx)).rows,[])
   })
-  await command(owner,{kind:'archive',archived:false})
+  await command(owner,{kind: 'restoreCommunity'})
   await admin.query("update auth.users set banned_until=now()+interval '1 hour' where id=$1",[member.id])
   await global(member,undefined,403)
   await prefs(member,undefined,403)
@@ -281,17 +281,17 @@ try {
     await sql`select set_config('ct.tenant_id',${tenant},true)`.execute(tx)
     await sql`update public.community_account_preferences set show_global_profile=true where tenant_id=${tenant} and user_id=${other.id}`.execute(tx)
   }),error=>error.code==='23514' && error.message==='inactive_community_sharing')
-  await command(other,{kind:'reactivate'})
+  await send(other, '/api/communities/'+tenant + '/accounts/me/reactivate', undefined, 200, 'POST')
   const sharing=await held(member,tx=>ownCommunityPreferences(tx,member.id,tenant,{show_global_profile:true}))
-  const deactivate=command(member,{kind:'deactivate'})
+  const deactivate=send(member, '/api/communities/'+tenant + '/accounts/me/deactivate', undefined, 200, 'POST')
   deactivate.catch(()=>{})
   try { await blocked(sharing.pid) } finally { sharing.release() }
   await sharing.done
   await deactivate
   assert.equal((await prefs(member)).show_global_profile,false)
-  await command(member,{kind:'reactivate'})
+  await send(member, '/api/communities/'+tenant + '/accounts/me/reactivate', undefined, 200, 'POST')
   const inactive = holdCommunityCommandBeforeCommit({ endpoint: endpoint.href, verify, tenant, actor: member,
-    command: { kind: 'deactivate' }, expectedOutcome: 'community_deactivated' })
+    path: '/accounts/me/deactivate', expectedOutcome: 'community_deactivated' })
   let enable
   try {
     const { pid } = await inactive.beforeCommit
@@ -305,7 +305,7 @@ try {
   await inactive.done
   await enable
   assert.equal((await prefs(member)).show_global_profile,false)
-  await command(member,{kind:'reactivate'})
+  await send(member, '/api/communities/'+tenant + '/accounts/me/reactivate', undefined, 200, 'POST')
 
   // A real larger collection checks limits, ties, completeness and no unrelated tenant.
   const owned=[tenant]

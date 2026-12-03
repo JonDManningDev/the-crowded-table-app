@@ -41,7 +41,7 @@ async function user() {
 let base
 async function send(viewer, path, body, expected = 200, method = body ? 'POST' : 'GET') {
   const response = await fetch(base + path, { method,
-    headers: { Authorization: 'Bearer ' + viewer.token, 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + viewer.token, ...(body && { 'Content-Type': 'application/json' }) },
     ...(body && { body: JSON.stringify(body) }) })
   const data = await response.json()
   assert.equal(response.status, expected, JSON.stringify(data))
@@ -59,22 +59,22 @@ try {
   assert.equal((await fetch(base+'/health/ready')).status,200)
   const owner=await user(), cr=await user(), sr=await user(), both=await user(), manager=await user(), target=await user(), outsider=await user()
   const tenant=await community(owner), otherTenant=await community(outsider)
-  const cmd=(viewer,body)=>send(viewer,'/api/communities/'+tenant+'/commands',body)
-  const history=(viewer,query={},scope=tenant,status=200)=>send(viewer,'/api/communities/'+scope+'/history?'+new URLSearchParams(query),undefined,status)
+  const cmd=(viewer,body)=>send(viewer,'/api/communities/'+tenant+'/staff/commands',body)
+  const history=(viewer,query={},scope=tenant,status=200)=>send(viewer,'/api/communities/'+scope+'/staff/commands',{kind:'audit',...query},status)
   const empty={rows:[],next:null}, exact=eventId=>({eventId})
   const noPermissions=Object.fromEntries(staffFlags.map(flag=>[flag,false]))
-  const review=viewer=>send(owner,'/api/communities/'+tenant+'/accounts/'+viewer.id+'/review')
-  await send(owner,'/api/communities/'+tenant+'/settings',{auto_approve_users:true},200,'PATCH')
+  const review=viewer=>send(owner,'/api/communities/'+tenant + '/staff/commands', { kind: 'reviewAccount', target: viewer.id })
+  await send(owner,'/api/communities/'+tenant+'/staff/commands',{kind:'updateSettings',auto_approve_users:true},200,'POST')
   for(const viewer of [cr,sr,both,manager,target]) {
-    await cmd(viewer,{kind:'join',profile:{displayName:'History fixture',bio:null}})
-    await cmd(owner,{kind:'grant',target:viewer.id})
+    await send(viewer, '/api/communities/'+tenant + '/accounts/me/entry-request', {profile:{displayName:'History fixture',bio:null}})
+    await cmd(owner,{kind:'grantStaffAssignment',target:viewer.id})
   }
-  await cmd(owner,{kind:'permissions',target:cr.id,permissions:{can_audit_community_accounts:true}})
-  await cmd(owner,{kind:'permissions',target:sr.id,permissions:{can_audit_staff_accounts:true}})
-  await cmd(owner,{kind:'permissions',target:both.id,permissions:{can_audit_community_accounts:true,can_audit_staff_accounts:true}})
-  await cmd(owner,{kind:'permissions',target:manager.id,permissions:{can_grant_staff:true,can_discipline_users:true}})
+  await cmd(owner,{kind:'updateStaffPermissions',target:cr.id,permissions:{can_audit_community_accounts:true}})
+  await cmd(owner,{kind:'updateStaffPermissions',target:sr.id,permissions:{can_audit_staff_accounts:true}})
+  await cmd(owner,{kind:'updateStaffPermissions',target:both.id,permissions:{can_audit_community_accounts:true,can_audit_staff_accounts:true}})
+  await cmd(owner,{kind:'updateStaffPermissions',target:manager.id,permissions:{can_grant_staff:true,can_discipline_users:true}})
   const secret='Private suspension '+randomUUID()
-  await cmd(owner,{kind:'suspend',target:target.id,revision:(await review(target)).revision,reason:secret})
+  await cmd(owner,{kind:'suspendAccount',target:target.id,revision:(await review(target)).revision,reason:secret})
   const all=(await history(owner)).rows
   assert.deepEqual(all.find(r=>r.action==='tenants.insert').categories,['community_lifecycle'])
   assert.deepEqual(all.find(r=>r.action==='tenant_settings.insert').categories,['community_configuration'])
@@ -103,9 +103,9 @@ try {
   assert.equal((await history(outsider,{cursor:'bad'},tenant,400)).code,'invalid_cursor')
   assert.deepEqual(await history(owner,{},otherTenant),empty)
   assert.deepEqual(await history(owner,{},randomUUID()),empty)
-  assert.equal((await fetch(base+'/api/communities/'+tenant+'/history')).status,401)
+  assert.equal((await fetch(base+'/api/communities/'+tenant+'/staff/commands',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'audit'})})).status,401)
   for(const query of [{limit:'0'},{limit:'101'},{category:'all'},{target:'bad'},{eventId:'bad'},{select:'*'},{actor:owner.id},{cursor:'bad'}]) await history(owner,query,tenant,400)
-  const response=await fetch(base+'/api/communities/'+tenant+'/history',{headers:{Authorization:'Bearer '+owner.token}})
+  const response=await fetch(base+'/api/communities/'+tenant+'/staff/commands',{method:'POST',headers:{Authorization:'Bearer '+owner.token,'Content-Type':'application/json'},body:JSON.stringify({kind:'audit'})})
   assert.equal(response.headers.get('cache-control'),'private, no-store')
   assert.deepEqual(Object.keys(suspension).sort(),['id','tenant_id','action','target_user_id','content_key','created_at','created_by','operation_id','reason','details','categories'].sort())
 
@@ -126,11 +126,11 @@ try {
     assert.equal((await history(cr,exact(event.id))).rows.length,event.categories.includes('community_account')?1:0)
     assert.equal((await history(sr,exact(event.id))).rows.length,event.categories.includes('staff_account')?1:0)
   }
-  await cmd(owner,{kind:'clear',target:target.id,revision:(await review(target)).revision})
-  await cmd(owner,{kind:'reappoint',target:target.id,permissions:noPermissions})
-  await cmd(target,{kind:'deactivate'})
-  await cmd(target,{kind:'reactivate'})
-  await cmd(owner,{kind:'revoke',target:target.id,reason:'Independent staff revocation'})
+  await cmd(owner,{kind:'clearAccountRestriction',target:target.id,revision:(await review(target)).revision})
+  await cmd(owner,{kind:'reappointStaff',target:target.id,permissions:noPermissions})
+  await send(target, '/api/communities/'+tenant + '/accounts/me/deactivate', undefined, 200, 'POST')
+  await send(target, '/api/communities/'+tenant + '/accounts/me/reactivate', undefined, 200, 'POST')
+  await cmd(owner,{kind:'revokeStaffAssignment',target:target.id,reason:'Independent staff revocation'})
   const paused=(await history(owner,{target:target.id})).rows.find(r=>r.action==='staff_revoked'&&r.details.before_status==='paused')
   assert.deepEqual(paused.categories,['staff_account'])
   assert.deepEqual(await history(cr,exact(paused.id)),empty)
@@ -160,9 +160,9 @@ try {
     invalidDate[4]=time
     await history(sr,{cursor:Buffer.from(JSON.stringify(invalidDate)).toString('base64url')},tenant,400)
   }
-  await cmd(owner,{kind:'permissions',target:sr.id,permissions:{can_audit_staff_accounts:false}})
+  await cmd(owner,{kind:'updateStaffPermissions',target:sr.id,permissions:{can_audit_staff_accounts:false}})
   assert.deepEqual(await history(sr,{cursor:first.next}),empty)
-  await cmd(owner,{kind:'permissions',target:sr.id,permissions:{can_audit_staff_accounts:true}})
+  await cmd(owner,{kind:'updateStaffPermissions',target:sr.id,permissions:{can_audit_staff_accounts:true}})
   assert.ok((await history(sr,{cursor:first.next})).rows.length)
 
   // A larger timeline proves the default/max bounds and permits a different
@@ -263,25 +263,25 @@ try {
     assert.ok(denied.errors?.length&&!denied.data?.tenant_admin_actionsCollection)
   } finally { await admin.query('rollback') }
 
-  await cmd(sr,{kind:'deactivate'})
-  await cmd(sr,{kind:'reactivate'})
+  await send(sr, '/api/communities/'+tenant + '/accounts/me/deactivate', undefined, 200, 'POST')
+  await send(sr, '/api/communities/'+tenant + '/accounts/me/reactivate', undefined, 200, 'POST')
   assert.deepEqual(await history(sr),empty)
   assert.ok((await raw(sr)).some(r=>r.id===suspension.id))
-  await cmd(owner,{kind:'resume',target:sr.id})
-  await cmd(owner,{kind:'suspend',target:sr.id,revision:(await review(sr)).revision,reason:'Reader suspended'})
+  await cmd(owner,{kind:'resumeStaffAssignment',target:sr.id})
+  await cmd(owner,{kind:'suspendAccount',target:sr.id,revision:(await review(sr)).revision,reason:'Reader suspended'})
   assert.deepEqual(await history(sr),empty)
   assert.ok((await raw(sr)).some(r=>r.id===suspension.id))
-  await cmd(owner,{kind:'clear',target:sr.id,revision:(await review(sr)).revision})
-  await cmd(owner,{kind:'reappoint',target:sr.id,permissions:{...noPermissions,can_audit_staff_accounts:true}})
-  await cmd(sr,{kind:'deactivate'})
+  await cmd(owner,{kind:'clearAccountRestriction',target:sr.id,revision:(await review(sr)).revision})
+  await cmd(owner,{kind:'reappointStaff',target:sr.id,permissions:{...noPermissions,can_audit_staff_accounts:true}})
+  await send(sr, '/api/communities/'+tenant + '/accounts/me/deactivate', undefined, 200, 'POST')
   assert.deepEqual(await history(sr),empty)
   assert.ok((await raw(sr)).some(r=>r.id===suspension.id))
-  await cmd(sr,{kind:'reactivate'})
-  await cmd(owner,{kind:'resume',target:sr.id})
-  await cmd(owner,{kind:'revoke',target:sr.id})
+  await send(sr, '/api/communities/'+tenant + '/accounts/me/reactivate', undefined, 200, 'POST')
+  await cmd(owner,{kind:'resumeStaffAssignment',target:sr.id})
+  await cmd(owner,{kind:'revokeStaffAssignment',target:sr.id})
   assert.deepEqual(await history(sr),empty)
   assert.ok((await raw(sr)).some(r=>r.id===suspension.id))
-  await cmd(owner,{kind:'reappoint',target:sr.id,permissions:{...noPermissions,can_audit_staff_accounts:true}})
+  await cmd(owner,{kind:'reappointStaff',target:sr.id,permissions:{...noPermissions,can_audit_staff_accounts:true}})
   await admin.query("update auth.users set banned_until=now()+interval '1 hour' where id=$1",[sr.id])
   await history(sr,{},tenant,403)
   assert.equal((await history(sr,{cursor:'bad'},tenant,403)).code,'ineligible')
@@ -328,14 +328,14 @@ try {
     ()=>Promise.all([history(sr,exact(linked.id)),history(sr,nextPage)])),[permittedExact,permittedPage])
   assert.deepEqual(await history(sr,exact(linked.id)),empty)
   assert.deepEqual(await history(sr,nextPage),empty)
-  await cmd(sr,{kind:'reactivate'})
-  await cmd(owner,{kind:'resume',target:sr.id})
+  await send(sr, '/api/communities/'+tenant + '/accounts/me/reactivate', undefined, 200, 'POST')
+  await cmd(owner,{kind:'resumeStaffAssignment',target:sr.id})
   assert.deepEqual(await duringLockedChange(
     ()=>admin.query('update public.tenant_staff_assignments set can_audit_staff_accounts=false where tenant_id=$1 and user_id=$2',[tenant,sr.id]),
     ()=>Promise.all([history(sr,exact(linked.id)),history(sr,nextPage)])),[permittedExact,permittedPage])
   assert.deepEqual(await history(sr,exact(linked.id)),empty)
   assert.deepEqual(await history(sr,nextPage),empty)
-  await cmd(owner,{kind:'permissions',target:sr.id,permissions:{can_audit_staff_accounts:true}})
+  await cmd(owner,{kind:'updateStaffPermissions',target:sr.id,permissions:{can_audit_staff_accounts:true}})
   assert.deepEqual(await duringLockedChange(
     ()=>admin.query("update public.tenants set operational_status='archived' where id=$1",[tenant]),
     ()=>history(sr,nextPage)),permittedPage)
@@ -346,7 +346,7 @@ try {
   assert.ok((await raw(cr)).some(r=>r.id===suspension.id))
   assert.equal((await history(owner,exact(suspension.id))).rows[0].reason,secret)
   assert.ok((await raw(owner)).some(r=>r.id===suspension.id))
-  await cmd(owner,{kind:'archive',archived:false})
+  await cmd(owner,{kind: 'restoreCommunity'})
 
   // Hold a selected result before delivery while a real command commits.
   async function changeBeforeDelivery(change, query=exact(linked.id), expected=permittedExact) {
@@ -370,11 +370,11 @@ try {
     }
     assert.deepEqual(await reader,expected)
   }
-  await changeBeforeDelivery(()=>cmd(owner,{kind:'archive',archived:true}))
-  await cmd(owner,{kind:'archive',archived:false})
-  await changeBeforeDelivery(()=>cmd(owner,{kind:'permissions',target:sr.id,permissions:{can_audit_staff_accounts:false}}))
-  await cmd(owner,{kind:'permissions',target:sr.id,permissions:{can_audit_staff_accounts:true}})
-  await changeBeforeDelivery(()=>cmd(sr,{kind:'deactivate'}),nextPage,permittedPage)
+  await changeBeforeDelivery(()=>cmd(owner,{kind: 'archiveCommunity'}))
+  await cmd(owner,{kind: 'restoreCommunity'})
+  await changeBeforeDelivery(()=>cmd(owner,{kind:'updateStaffPermissions',target:sr.id,permissions:{can_audit_staff_accounts:false}}))
+  await cmd(owner,{kind:'updateStaffPermissions',target:sr.id,permissions:{can_audit_staff_accounts:true}})
+  await changeBeforeDelivery(()=>send(sr, '/api/communities/'+tenant + '/accounts/me/deactivate', undefined, 200, 'POST'),nextPage,permittedPage)
   console.log('PASS history categories, exact lookup and disciplinary reason isolation; legacy preservation, pagination, current eligibility, browser/GraphQL/runtime bypasses and both permission/archive/auditor-standing snapshot orders')
 } finally {
   try {

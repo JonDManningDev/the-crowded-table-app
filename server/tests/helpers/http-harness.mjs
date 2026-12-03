@@ -70,7 +70,7 @@ export function createHttpHarness(t) {
     fastify.addHook('onRoute', function (route) {
       const authentication = this.hasRequestDecorator('authenticatedContext') ? 'required-onRequest'
         : route.onRequest ? 'optional-onRequest'
-          : route.url === '/api/community-standings' ? 'optional-handler' : 'none'
+          : route.url === '/api/public/community-standings' ? 'optional-handler' : 'none'
       for (const method of Array.isArray(route.method) ? route.method : [route.method]) {
         registrations.push({ method, path: route.url, authentication,
           bodyLimit: route.bodyLimit ?? fastify.initialConfig.bodyLimit,

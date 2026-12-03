@@ -1,5 +1,15 @@
 # Decisions and open questions
 
+## Community API route reorganization — accepted 2026-12-03
+
+Reserve `POST /api/communities/:tenantId/staff/commands` for staff-assignment-derived administrative authority, including owner-only operations and administrative reads. Use the 25 unambiguous kinds in [document 34](34-community-api-route-reorganization-spec.md), including distinct archive and restore commands. Ordinary lifecycle requests instead use the own entry-request resource (`POST` join and `DELETE` withdraw with required `requestId` query parameter) and separate own deactivate/reactivate `POST` routes; do not introduce an own commands dispatcher. Split own participant-permission reads from administrative reads.
+
+For now, retire paused/revoked assignment holders' own full-staff-record reads; preserve authorized managers' access. Account review becomes disciplinary staff-only and returns standing and revision, not the caller's request identifier. These two audience/projection revisions supersede the corresponding former entitlements; retain all other authorization, transaction, result and audit behavior. Implementation and deployment remain separate.
+
+The user confirmed implementation scope includes the complete README route inventory: namespaced own community profile/preferences and User Accounts paths, and `GET /api/public/community-standings` rather than the draft's slug-conflicting reference path. Preserve the existing slug grammar and reservations. The three confirmed verification seams are Fastify HTTP injection, real local Auth/API integration, and client API adapter tests. Document 34 specifies the implementation contract and verification obligations and was published as [issue #31](https://github.com/JonDManningDev/the-crowded-table-app/issues/31) with `ready-for-agent`.
+
+The approved delivery breakdown is published as sub-issues #32–#37: #32 → #33 → {#34, #35}; #36 is independent; #37 depends on #34, #35 and #36. Exact native relationships and publication verification are recorded in the [ticket map](12-implementation-status.md#api-route-reorganization-tickets--published-2026-12-03). No implementation or deployment was authorized by ticket publication alone. All six subsequently authorized local implementation and verification checkpoints are complete; see the [integrated record](12-implementation-status.md#complete-api-route-reorganization--issue-37). Hosted work remains separate.
+
 ## Typed community service queries — accepted 2026-12-02
 
 Convert the 28 selected community service functions in [document 33](33-community-typed-service-queries-spec.md) to typed Kysely queries with no handwritten SQL in either checkpoint. Preserve all existing behavior and the inline service audience/statement boundaries. Verify and commit the 15 straightforward conversions and 13 complex conversions independently. The four excluded functions retain their current SQL.

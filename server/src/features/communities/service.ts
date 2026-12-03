@@ -203,6 +203,9 @@ export function createCommunityService({ db, cursors }: CommunityDependencies) {
     readParticipantPermissions(requestContext: AuthenticatedContext, params: AccountParams) {
       return withEligibleActorTransaction(db, requestContext, tx => readAccountRecord(tx, requestContext.actorId, params.tenantId, 'participant', params.userId))
     },
+    readOwnParticipantPermissions(requestContext: AuthenticatedContext, params: TenantParams) {
+      return withEligibleActorTransaction(db, requestContext, tx => readOwnParticipantPermissions(tx, requestContext.actorId, params.tenantId))
+    },
     saveParticipantPermissions(requestContext: AuthenticatedContext, params: AccountParams, input: ParticipantPermissionInput) {
       return withEligibleActorTransaction(db, requestContext, (tx, auditEvents) => setParticipantPermission(tx, requestContext.actorId, params.tenantId, params.userId, input.can_post_public_events, auditEvents), { initialTenantId: params.tenantId })
     },
@@ -729,14 +732,11 @@ function reviewAccount(db: AppDatabase, requestContext: AuthenticatedContext, pa
   return withEligibleActorTransaction(db, requestContext, async tx => {
     const row = await tx.withSchema('public').selectFrom('community_accounts as c')
       .innerJoin('tenants as t', 't.id', 'c.tenant_id')
-      .leftJoin('app_private.community_account_requests as r', join => join
-        .onRef('r.tenant_id', '=', 'c.tenant_id').onRef('r.user_id', '=', 'c.user_id'))
       .select(['c.standing', 'c.revision'])
-      .select(eb => eb.case().when('c.user_id', '=', actor).then(eb.ref('r.id')).end().as('request_id'))
       .where('c.tenant_id', '=', tenantId).where('c.user_id', '=', target).where('t.operational_status', '=', 'active')
-      .where(eb => eb.or([eb('c.user_id', '=', actor), eb.exists(eb.selectFrom('tenant_staff_assignments as s').select('s.user_id')
+      .where(eb => eb.exists(eb.selectFrom('tenant_staff_assignments as s').select('s.user_id')
         .whereRef('s.tenant_id', '=', 'c.tenant_id').where('s.user_id', '=', actor)
-        .where('s.status', '=', 'active').where('s.can_discipline_users', '=', true))]))
+        .where('s.status', '=', 'active').where('s.can_discipline_users', '=', true)))
       .$narrowType<Pick<AccountReview, 'standing'>>().executeTakeFirst()
     return row ? { row } : { status: 404 as const }
   })
@@ -1082,11 +1082,26 @@ async function readAccountRecord<K extends RecordKind>(tx: Tx, actor: string, te
     left join public.community_accounts viewer on viewer.tenant_id=t.id and viewer.user_id=${actor}
     left join public.tenant_staff_assignments staff on staff.tenant_id=t.id and staff.user_id=${actor}
     where r.tenant_id=${tenant} and r.user_id=${target}
-      and ((t.operational_status='active' and ${target}::text=${actor}::text)
+      and ((${kind === 'staff'} and t.operational_status='active' and ${target}::text=${actor}::text
+          and viewer.standing='approved' and staff.status='active')
         or (viewer.standing='approved' and staff.status='active'
           and ${sql.ref(kind === 'staff' ? 'staff.can_grant_staff' : 'staff.can_manage_community_permissions')}
           and (t.operational_status='active' or staff.role='owner')))
   `.execute(tx)).rows[0]
+  if (!row) throw new ApplicationError(404, 'missing')
+  return row
+}
+async function readOwnParticipantPermissions(tx: Tx, actor: string, tenant: string): Promise<Records['participant']> {
+  const row = await tx.withSchema('public').selectFrom('community_account_permissions as r')
+    .innerJoin('tenants as t', 't.id', 'r.tenant_id')
+    .leftJoin('community_accounts as viewer', join => join.onRef('viewer.tenant_id', '=', 't.id').on('viewer.user_id', '=', actor))
+    .leftJoin('tenant_staff_assignments as staff', join => join.onRef('staff.tenant_id', '=', 't.id').on('staff.user_id', '=', actor))
+    .where('r.tenant_id', '=', tenant).where('r.user_id', '=', actor)
+    .where(eb => eb.or([
+      eb('t.operational_status', '=', 'active'),
+      eb.and([eb('viewer.standing', '=', 'approved'), eb('staff.status', '=', 'active'), eb('staff.role', '=', 'owner')]),
+    ]))
+    .select(columns.participant.map(column => `r.${column}` as const)).executeTakeFirst()
   if (!row) throw new ApplicationError(404, 'missing')
   return row
 }

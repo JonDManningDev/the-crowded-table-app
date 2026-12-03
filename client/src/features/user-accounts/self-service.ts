@@ -10,5 +10,5 @@ export type CommunitySummary = {
   is_owned: boolean; is_managed: boolean; is_member: boolean
 }
 export type CommunitySummaryPage = { rows: CommunitySummary[]; next: string | null }
-export const ownProfilePath = '/api/me/profile'
-export const myCommunitiesPath = '/api/me/communities'
+export const ownProfilePath = '/api/user-accounts/me/profile'
+export const myCommunitiesPath = '/api/user-accounts/me/communities'

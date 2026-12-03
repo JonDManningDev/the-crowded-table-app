@@ -61,11 +61,11 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   const races = []
   const verify = verifyBearer(projectUrl, anonKey)
   const path = '/api/communities/' + tenant
-  const command = (actor, body, status = 200) => http(actor, path + '/commands', 'POST', body, status)
-  const settings = (actor, body, status = 200) => http(actor, path + '/settings', 'PATCH', body, status)
-  const preferences = (actor, body, status = 200) => http(actor, path + '/me/preferences', body ? 'PATCH' : 'GET', body, status)
-  const review = actor => http(owner, path + '/accounts/' + actor.id + '/review')
-  const history = actor => http(actor, path + '/history?limit=100')
+  const command = (actor, body, status = 200) => http(actor, path + '/staff/commands', 'POST', body, status)
+  const settings = (actor, body, status = 200) => http(actor, path + '/staff/commands', 'POST', { kind: 'updateSettings', ...body }, status)
+  const preferences = (actor, body, status = 200) => http(actor, path + '/accounts/me/preferences', body ? 'PATCH' : 'GET', body, status)
+  const review = actor => http(owner, path + '/staff/commands', 'POST', { kind: 'reviewAccount', target: actor.id })
+  const history = actor => http(actor, path + '/staff/commands', 'POST', { kind: 'audit', limit: '100' })
   const transaction = (actor, work, options) => withEligibleActorTransaction(db, { actorId: actor.id, requestId: randomUUID() }, work, options)
 
   // A held service operation uses the same locks and actual runtime as HTTP.
@@ -107,36 +107,36 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
 
   await http(other, path + '/details', 'GET', undefined, 404)
   await settings(owner, { auto_approve_users: true })
-  await command(other, { kind: 'join', profile: { displayName: 'Hosted other', bio: null } })
-  const profile = await http(other, '/api/me/profile', 'PUT', { display_name: '  Hosted other  ', bio: '  Profile  ' })
+  await http(other, path + '/accounts/me/entry-request', 'POST', { profile: { displayName: 'Hosted other', bio: null } })
+  const profile = await http(other, '/api/user-accounts/me/profile', 'PUT', { display_name: '  Hosted other  ', bio: '  Profile  ' })
   assert.equal(profile.profile.display_name, 'Hosted other'); assert.equal(profile.profile.bio, 'Profile')
-  await http(member, path + '/accounts/' + other.id + '/permissions', 'PATCH', { can_post_public_events: true }, 403)
+  await command(member, { kind: 'updateParticipantPermissions', userId: other.id, can_post_public_events: true }, 403)
   const accountRoot = /from (?:public\.)?community_accounts\b[\s\S]*for update/
   await race(other, tx => ownCommunityPreferences(tx, other.id, tenant, { show_global_profile: true }),
-    () => command(other, { kind: 'deactivate' }), { root: accountRoot, initialTenantId: tenant })
+    () => http(other, path + '/accounts/me/deactivate', 'POST', undefined, 200), { root: accountRoot, initialTenantId: tenant })
   assert.equal((await preferences(other)).show_global_profile, false)
-  await command(other, { kind: 'reactivate' })
+  await http(other, path + '/accounts/me/reactivate', 'POST', undefined, 200)
   await observeRace(holdCommunityCommandBeforeCommit({ endpoint, verify, tenant, actor: other,
-    command: { kind: 'deactivate' }, expectedOutcome: 'community_deactivated' }),
+    path: '/accounts/me/deactivate', expectedOutcome: 'community_deactivated' }),
     () => preferences(other, { show_global_profile: true }, 404), accountRoot)
-  await command(other, { kind: 'reactivate' })
+  await http(other, path + '/accounts/me/reactivate', 'POST', undefined, 200)
   console.log('PASS both hosted sharing/deactivation lock orders')
 
-  const globalPreferences = value => http(other, '/api/me/preferences', 'PUT', { user_is_discoverable: value, enable_matchmaking: true, allow_direct_messages: true })
-  const blockPath = '/api/me/blocks/' + other.id
+  const globalPreferences = value => http(other, '/api/user-accounts/me/preferences', 'PUT', { user_is_discoverable: value, enable_matchmaking: true, allow_direct_messages: true })
+  const blockPath = '/api/user-accounts/me/blocks/' + other.id
   await globalPreferences(false)
-  await http(owner, '/api/profiles/' + other.id, 'GET', undefined, 404)
+  await http(owner, '/api/user-accounts/profiles/' + other.id, 'GET', undefined, 404)
   assert.deepEqual(await http(owner, blockPath, 'PUT', { confirmed: true }), { blocked: true })
   await globalPreferences(true)
-  assert.deepEqual(await http(owner, '/api/profiles/' + other.id), { status: 'blocked' })
+  assert.deepEqual(await http(owner, '/api/user-accounts/profiles/' + other.id), { status: 'blocked' })
   assert.deepEqual(await http(owner, path + '/accounts/' + other.id + '/profile'), { status: 'blocked' })
   await http(owner, blockPath, 'DELETE')
-  await http(owner, '/api/profiles/' + other.id)
+  await http(owner, '/api/user-accounts/profiles/' + other.id)
   console.log('PASS account-ID block and profile withholding independent of discoverability')
 
-  await command(owner, { kind: 'permissions', target: member.id, permissions: { can_manage_settings: true } })
+  await command(owner, { kind: 'updateStaffPermissions', target: member.id, permissions: { can_manage_settings: true } })
   await observeRace(holdCommunityCommandBeforeCommit({ endpoint, verify, tenant, actor: owner,
-    command: { kind: 'archive', archived: true }, expectedOutcome: 'archived' }),
+    path: '/staff/commands', body: { kind: 'archiveCommunity' }, expectedOutcome: 'archived' }),
     () => settings(member, { pause_community_events: true }, 403))
   await http(member, path + '/accounts/' + member.id + '/profile', 'GET', undefined, 404)
   const archived = await transaction(member, async tx => {
@@ -144,15 +144,15 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
     return (await sql`select user_id from public.community_account_profiles where tenant_id=${tenant}`.execute(tx)).rows
   })
   assert.deepEqual(archived, [])
-  assert.ok((await http(member, '/api/me/communities')).rows.some(row => row.id === tenant))
-  await command(owner, { kind: 'archive', archived: false })
+  assert.ok((await http(member, '/api/user-accounts/me/communities')).rows.some(row => row.id === tenant))
+  await command(owner, { kind: 'restoreCommunity' })
   await race(member, (tx, auditEvents) => configurationSettings(tx, member.id, tenant, { pause_community_events: true }, auditEvents),
-    () => command(owner, { kind: 'archive', archived: true }), { initialTenantId: tenant })
-  await command(owner, { kind: 'archive', archived: false })
+    () => command(owner, { kind: 'archiveCommunity' }), { initialTenantId: tenant })
+  await command(owner, { kind: 'restoreCommunity' })
   await settings(owner, { pause_community_events: false })
-  const revoke = { kind: 'permissions', target: member.id, permissions: { can_manage_settings: false } }
+  const revoke = { kind: 'updateStaffPermissions', target: member.id, permissions: { can_manage_settings: false } }
   await observeRace(holdCommunityCommandBeforeCommit({ endpoint, verify, tenant, actor: owner,
-    command: revoke, expectedOutcome: 'saved' }),
+    path: '/staff/commands', body: revoke, expectedOutcome: 'saved' }),
     () => settings(member, { pause_community_events: true }, 403))
   await command(owner, { ...revoke, permissions: { can_manage_settings: true } })
   await race(member, (tx, auditEvents) => configurationSettings(tx, member.id, tenant, { pause_community_events: true }, auditEvents),
@@ -167,7 +167,7 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   async function faulted(actor, payload, fault, expected) {
     pool.fault = fault; pool.attempts = 0
     try {
-      const response = await app.inject({ method: 'PATCH', url: path + '/settings', payload, headers: { authorization: 'Bearer ' + actor.token } })
+      const response = await app.inject({ method: 'POST', url: path + '/staff/commands', payload: { kind: 'updateSettings', ...payload }, headers: { authorization: 'Bearer ' + actor.token } })
       assert.equal(response.statusCode, expected, response.body)
       assert.equal(pool.attempts, 2)
     } finally { pool.fault = undefined }
@@ -191,10 +191,10 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
     assert.deepEqual((await history(owner)).rows, noOp)
   } finally { await app.close() }
 
-  await command(owner, { kind: 'grant', target: other.id })
-  await command(owner, { kind: 'permissions', target: other.id, permissions: { can_audit_staff_accounts: true } })
+  await command(owner, { kind: 'grantStaffAssignment', target: other.id })
+  await command(owner, { kind: 'updateStaffPermissions', target: other.id, permissions: { can_audit_staff_accounts: true } })
   const reason = 'Hosted private discipline reason'
-  await command(owner, { kind: 'suspend', target: member.id, revision: (await review(member)).revision, reason })
+  await command(owner, { kind: 'suspendAccount', target: member.id, revision: (await review(member)).revision, reason })
   const all = (await history(owner)).rows
   const suspension = all.find(row => row.action === 'community_suspended')
   const linked = all.find(row => row.action === 'staff_revoked' && row.operation_id === suspension.operation_id)
@@ -203,8 +203,8 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   const staffHistory = (await history(other)).rows
   assert.ok(staffHistory.some(row => row.id === linked.id))
   assert.ok(!JSON.stringify(staffHistory).includes(reason))
-  await http(member, path + '/me/profile', 'PATCH', { display_name: 'Suspended hosted member', bio: null })
-  await command(owner, { kind: 'clear', target: member.id, revision: (await review(member)).revision })
+  await http(member, path + '/accounts/me/profile', 'PATCH', { display_name: 'Suspended hosted member', bio: null })
+  await command(owner, { kind: 'clearAccountRestriction', target: member.id, revision: (await review(member)).revision })
 
   for (const probe of [
     tx => sql`update public.tenant_admin_actions set reason='forged' where id=${suspension.id}`.execute(tx),

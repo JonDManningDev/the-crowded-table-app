@@ -42,7 +42,7 @@ async function user() {
 let base
 async function send(viewer, path, body, expected = 200, method = body ? 'POST' : 'GET') {
   const response = await fetch(base + path, { method,
-    headers: { Authorization: 'Bearer ' + viewer.token, 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + viewer.token, ...(body && { 'Content-Type': 'application/json' }) },
     ...(body && { body: JSON.stringify(body) }) })
   const data = await response.json()
   assert.equal(response.status, expected, JSON.stringify(data))
@@ -72,23 +72,23 @@ try {
   const slug=(await admin.query('select slug from public.tenants where id=$1',[tenant])).rows[0].slug
   const otherSlug=(await admin.query('select slug from public.tenants where id=$1',[otherTenant])).rows[0].slug
   const path='/api/communities/'+tenant
-  const cmd=(actor,body,status=200)=>http(actor,path+'/commands','POST',body,status)
+  const cmd=(actor,body,status=200)=>http(actor,path+'/staff/commands','POST',body,status)
   const directory=(actor,query='',status=200)=>http(actor,path+'/directory'+query,'GET',undefined,status)
-  const accounts=(actor,query='',status=200)=>http(actor,path+'/accounts'+query,'GET',undefined,status)
+  const accounts=(actor,query='',status=200)=>cmd(actor,{kind:'listAccounts',...Object.fromEntries(new URLSearchParams(query))},status)
   const facts=(actor,target,status=200)=>http(actor,path+'/accounts/'+target,'GET',undefined,status)
   const landing=(status=200)=>http(null,'/api/public/communities/'+slug,'GET',undefined,status)
   const publicDirectory=(actor=null,query='',status=200,handle=slug)=>http(actor,'/api/public/communities/'+handle+'/directory'+query,'GET',undefined,status)
-  const config=(body)=>http(owner,path+'/settings','PATCH',body)
-  const join={kind:'join',profile:{displayName:'Same name',bio:'Private biography'}}
-  await cmd(pending,join)
+  const config=(body)=>cmd(owner,{kind:'updateSettings',...body})
+  const join={ profile:{displayName:'Same name',bio:'Private biography'}}
+  await http(pending, path + '/accounts/me/entry-request', 'POST', join)
   await config({auto_approve_users:true})
-  for(const actor of [manager,member,suspended,inactive,paused,revoked,missing]) await cmd(actor,join)
-  for(const actor of [manager,paused,revoked]) await cmd(owner,{kind:'grant',target:actor.id})
-  await cmd(owner,{kind:'permissions',target:manager.id,permissions:{can_grant_staff:true,can_discipline_users:true}})
-  await cmd(owner,{kind:'suspend',target:suspended.id,revision:(await http(owner,path+'/accounts/'+suspended.id+'/review')).revision,reason:'Private disciplinary reason'})
-  await cmd(inactive,{kind:'deactivate'})
-  await cmd(paused,{kind:'deactivate'});await cmd(paused,{kind:'reactivate'})
-  await cmd(owner,{kind:'revoke',target:revoked.id})
+  for(const actor of [manager,member,suspended,inactive,paused,revoked,missing]) await http(actor, path + '/accounts/me/entry-request', 'POST', join)
+  for(const actor of [manager,paused,revoked]) await cmd(owner,{kind:'grantStaffAssignment',target:actor.id})
+  await cmd(owner,{kind:'updateStaffPermissions',target:manager.id,permissions:{can_grant_staff:true,can_discipline_users:true}})
+  await cmd(owner,{kind:'suspendAccount',target:suspended.id,revision:(await http(owner,path + '/staff/commands', 'POST', { kind: 'reviewAccount', target: suspended.id })).revision,reason:'Private disciplinary reason'})
+  await http(inactive, path + '/accounts/me/deactivate', 'POST', undefined, 200)
+  await http(paused, path + '/accounts/me/deactivate', 'POST', undefined, 200);await http(paused, path + '/accounts/me/reactivate', 'POST', undefined, 200)
+  await cmd(owner,{kind:'revokeStaffAssignment',target:revoked.id})
   await admin.query('delete from public.community_account_profiles where tenant_id=$1 and user_id=$2',[tenant,missing.id])
   const factKeys=['tenant_id','user_id','standing','first_approved_at','has_disciplinary_restriction','created_at','updated_at','created_by','updated_by'].sort()
   const profileKeys=['display_name']
@@ -125,10 +125,12 @@ try {
   await http(owner,'/api/communities/'+otherTenant+'/accounts/'+outsider.id,'GET',undefined,404)
   await http(owner,'/api/communities/'+otherTenant+'/directory','GET',undefined,404)
   const missingPath='/api/communities/'+randomUUID()
-  for(const endpoint of ['/directory','/accounts','/accounts/'+member.id]) {
+  for(const endpoint of ['/directory','/accounts/'+member.id]) {
     await http(null,path+endpoint,'GET',undefined,401)
     assert.equal((await http(owner,missingPath+endpoint,'GET',undefined,404)).code,'missing')
   }
+  await accounts(null,'',401)
+  assert.equal((await http(owner,missingPath+'/staff/commands','POST',{kind:'listAccounts'},404)).code,'missing')
   // The public directory flag is independent of authorized member reads and
   // retained event-creation/joining settings.
   await publicDirectory(null,'',404)
@@ -170,7 +172,7 @@ try {
   assert.throws(()=>directoryCursors(randomBytes(32).toString('hex')).decode(['public-directory',slug],publicCursor),/invalid_cursor/)
   assert.throws(()=>directoryCursors('invalid'),/DIRECTORY_CURSOR_KEY/)
   // No preferences or participant/staff permissions become directory fields.
-  await http(member,path+'/me/preferences','PATCH',{show_global_profile:false,allow_direct_messages:false,allow_private_invitations:false})
+  await http(member,path+'/accounts/me/preferences','PATCH',{show_global_profile:false,allow_direct_messages:false,allow_private_invitations:false})
   assert.equal((await directory(member)).rows.length,7)
   await admin.query("update auth.users set banned_until=now()+interval '1 hour' where id=$1",[member.id])
   await directory(member,'',403);await facts(member,member.id,403)
@@ -191,7 +193,7 @@ try {
   } finally {await admin.query('rollback')}
 
   // Empty and missing-profile directories do not confuse unavailable with empty.
-  await http(outsider,'/api/communities/'+otherTenant+'/settings','PATCH',{allow_public_directory_visibility:true})
+  await http(outsider,'/api/communities/'+otherTenant+'/staff/commands','POST',{kind:'updateSettings',allow_public_directory_visibility:true})
   await admin.query('delete from public.community_account_profiles where tenant_id=$1',[otherTenant])
   assert.deepEqual(await publicDirectory(null,'',200,otherSlug),{rows:[],next:null})
   const bulkTenant=await community(owner)
@@ -206,14 +208,15 @@ try {
     await admin.query("insert into public.community_account_profiles(tenant_id,user_id,display_name) select $1,id,'Duplicate name' from unnest($2::uuid[]) id",[bulkTenant,bulkUsers])
     await admin.query('commit')
   } catch(error) {await admin.query('rollback');throw error}
-  await http(owner,'/api/communities/'+bulkTenant+'/settings','PATCH',{allow_public_directory_visibility:true})
+  await http(owner,'/api/communities/'+bulkTenant+'/staff/commands','POST',{kind:'updateSettings',allow_public_directory_visibility:true})
   const bulkSlug=(await admin.query('select slug from public.tenants where id=$1',[bulkTenant])).rows[0].slug
-  for(const endpoint of ['/api/communities/'+bulkTenant+'/directory','/api/communities/'+bulkTenant+'/accounts','/api/public/communities/'+bulkSlug+'/directory']) {
+  for(const endpoint of ['/api/communities/'+bulkTenant+'/directory','/api/communities/'+bulkTenant+'/staff/commands','/api/public/communities/'+bulkSlug+'/directory']) {
     const actor=endpoint.startsWith('/api/public/')?null:owner
-    const first=await http(actor,endpoint), maximum=await http(actor,endpoint+'?limit=100')
+    const read=query=>endpoint.endsWith('/staff/commands')?http(actor,endpoint,'POST',{kind:'listAccounts',...Object.fromEntries(new URLSearchParams(query))}):http(actor,endpoint+query)
+    const first=await read(''), maximum=await read('?limit=100')
     assert.equal(first.rows.length,50);assert.ok(first.next)
     assert.equal(maximum.rows.length,100);assert.ok(maximum.next)
-    const rest=await http(actor,endpoint+'?limit=100&cursor='+maximum.next)
+    const rest=await read('?limit=100&cursor='+maximum.next)
     assert.equal(rest.rows.length,3);assert.equal(rest.next,null)
     if(actor) assert.equal(new Set([...maximum.rows,...rest.rows].map(row=>row.user_id??row.account.user_id)).size,103)
     else assert.equal([...maximum.rows,...rest.rows].filter(row=>row.display_name==='Duplicate name').length,102)
@@ -273,11 +276,11 @@ try {
   assert.equal((await directory(member,'?cursor='+savedCursor,404)).code,'missing')
   assert.equal((await directory(member,'?cursor=invalid',404)).code,'missing')
   assert.equal((await facts(member,member.id)).standing,'inactive')
-  await cmd(member,{kind:'reactivate'})
+  await http(member, path + '/accounts/me/reactivate', 'POST', undefined, 200)
   assert.equal((await directory(member,'?cursor=invalid',400)).code,'invalid_cursor')
   const finalMemberCursor=cursors.encode(['member-directory',member.id,tenant],expected.at(-1))
   assert.deepEqual(await directory(member,'?cursor='+finalMemberCursor),{rows:[],next:null})
-  await http(owner,path+'/copy/community.hero.heading','PUT',{text_value:'Published heading'})
+  await http(owner,path+'/staff/commands','POST',{kind:'saveCopy',contentKey:'community.hero.heading',text_value:'Published heading'})
   const publishedLanding=await landing()
   assert.deepEqual(publishedLanding.overrides,[{tenant_id:tenant,content_key:'community.hero.heading',text_value:'Published heading'}])
   await readDuringChange(
@@ -315,7 +318,7 @@ try {
     assert.deepEqual((await sql`select user_id from public.community_accounts where tenant_id=${tenant}`.execute(tx)).rows,[])
     assert.deepEqual((await sql`select user_id from public.community_account_profiles where tenant_id=${tenant}`.execute(tx)).rows,[])
   })
-  await cmd(owner,{kind:'archive',archived:false})
+  await cmd(owner,{kind: 'restoreCommunity'})
 
   // Hold the selected landing before delivery while a real archive command commits.
   const selected=Promise.withResolvers(), deliver=Promise.withResolvers()
@@ -327,7 +330,7 @@ try {
   const inFlightLanding=landing()
   try {
     await Promise.race([selected.promise,inFlightLanding.then(()=>assert.fail('Landing ended before the result barrier'))])
-    await cmd(owner,{kind:'archive',archived:true})
+    await cmd(owner,{kind: 'archiveCommunity'})
     assert.equal((await landing(404)).code,'missing')
   } finally {
     pauseLandingResult=undefined
@@ -335,7 +338,7 @@ try {
     await inFlightLanding
   }
   assert.deepEqual(await inFlightLanding,publishedLanding)
-  await cmd(owner,{kind:'archive',archived:false})
+  await cmd(owner,{kind: 'restoreCommunity'})
 
   // Hold a selected read before delivery while a real write commits.
   async function changeBeforeReadDelivery(read, change, match) {
@@ -365,10 +368,10 @@ try {
   ]) {
     const visible = await read()
     assert.deepEqual(await changeBeforeReadDelivery(read, async ()=>{
-      await cmd(owner,{kind:'archive',archived:true})
+      await cmd(owner,{kind: 'archiveCommunity'})
       assert.equal((await afterArchive()).code,'missing')
     }, match), visible)
-    await cmd(owner,{kind:'archive',archived:false})
+    await cmd(owner,{kind: 'restoreCommunity'})
   }
   assert.deepEqual(await changeBeforeReadDelivery(continuingPublicDirectory, async ()=>{
     await config({allow_public_directory_visibility:false})
@@ -388,17 +391,17 @@ try {
     ()=>admin.query("update public.community_accounts set standing='inactive' where tenant_id=$1 and user_id=$2",[tenant,listedMember.id]),
     continuingMemberDirectory), beforeListedMemberLeaves)
   assert.deepEqual(await continuingMemberDirectory(), afterListedMemberLeaves)
-  await cmd(listedMember,{kind:'reactivate'})
+  await http(listedMember, path + '/accounts/me/reactivate', 'POST', undefined, 200)
   const beforeListedMemberLeavesAgain = await continuingMemberDirectory()
   assert.ok(beforeListedMemberLeavesAgain.rows.some(row => row.account.user_id === listedMember.id))
   assert.deepEqual(await changeBeforeReadDelivery(continuingMemberDirectory, async ()=>{
-    await cmd(listedMember,{kind:'deactivate'})
+    await http(listedMember, path + '/accounts/me/deactivate', 'POST', undefined, 200)
     assert.deepEqual(await continuingMemberDirectory(), afterListedMemberLeaves)
   }, memberPageSelected), beforeListedMemberLeavesAgain)
 
   const reactivatedMemberNext = await continuingMemberDirectory()
   assert.deepEqual(await changeBeforeReadDelivery(continuingMemberDirectory, async ()=>{
-    await cmd(member,{kind:'deactivate'})
+    await http(member, path + '/accounts/me/deactivate', 'POST', undefined, 200)
     assert.equal((await directory(member,'?cursor='+savedCursor,404)).code,'missing')
   }, memberPageSelected), reactivatedMemberNext)
 
@@ -418,20 +421,20 @@ try {
     ()=>admin.query("update public.tenants set operational_status='archived' where id=$1",[tenant]),
     continueOwnerList),ownerNext)
   assert.deepEqual(await continueOwnerList(),ownerNext)
-  await cmd(owner,{kind:'archive',archived:false})
+  await cmd(owner,{kind: 'restoreCommunity'})
   assert.deepEqual(await changeBeforeReadDelivery(continueOwnerList, async ()=>{
-    await cmd(owner,{kind:'archive',archived:true})
+    await cmd(owner,{kind: 'archiveCommunity'})
     assert.deepEqual(await continueOwnerList(),ownerNext)
   }, row=>row?.tenant_id===tenant),ownerNext)
   assert.equal((await accounts(manager,'?cursor='+ownerCursor,404)).code,'missing')
   assert.equal((await accounts(manager,'?cursor=invalid',404)).code,'missing')
-  await cmd(owner,{kind:'archive',archived:false})
+  await cmd(owner,{kind: 'restoreCommunity'})
   await admin.query("update auth.users set banned_until=now()+interval '1 hour' where id=$1",[owner.id])
   assert.equal((await accounts(owner,'?cursor='+ownerCursor,403)).code,'ineligible')
   assert.equal((await accounts(owner,'?cursor=invalid',403)).code,'ineligible')
   await admin.query('update auth.users set banned_until=null where id=$1',[owner.id])
 
-  await cmd(member,{kind:'reactivate'})
+  await http(member, path + '/accounts/me/reactivate', 'POST', undefined, 200)
   const readOtherFacts = () => facts(member,inactive.id)
   const otherFacts = await readOtherFacts()
   const ownFacts = await facts(member,member.id)
@@ -443,9 +446,9 @@ try {
   assert.equal((await facts(member,inactive.id,404)).code,'missing')
   assert.equal((await facts(member,member.id)).standing,'inactive')
 
-  await cmd(member,{kind:'reactivate'})
+  await http(member, path + '/accounts/me/reactivate', 'POST', undefined, 200)
   assert.deepEqual(await changeBeforeReadDelivery(readOtherFacts, async ()=>{
-    await cmd(member,{kind:'deactivate'})
+    await http(member, path + '/accounts/me/deactivate', 'POST', undefined, 200)
     assert.equal((await facts(member,inactive.id,404)).code,'missing')
     assert.equal((await facts(member,member.id)).standing,'inactive')
   }, row=>row?.tenant_id===tenant && row.user_id===inactive.id),otherFacts)
