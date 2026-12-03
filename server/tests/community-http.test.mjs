@@ -21,7 +21,6 @@ const operations = [
   {"group":2,"name":"reactivateOwnCommunityAccount","method":"POST","path":"/api/communities/:tenantId/accounts/me/reactivate","params":true,"query":false,"body":false,"public":false},
   {"group":2,"name":"approveJoinCommunityRequest","method":"POST","path":"/api/communities/:tenantId/staff/commands","params":true,"query":false,"body":true,"public":false},
   {"group":3,"name":"readOwnCommunityEntryRequest","method":"GET","path":"/api/communities/:tenantId/accounts/me/entry-request","params":true,"query":false,"body":false,"public":false},
-  {"group":3,"name":"staffCandidates","method":"GET","path":"/api/communities/:tenantId/staff-candidates","params":true,"query":true,"body":false,"public":false},
   {"group":4,"name":"readProfile","method":"GET","path":"/api/communities/:tenantId/accounts/:userId/profile","params":true,"query":false,"body":false,"public":false},
   {"group":4,"name":"saveOwnProfile","method":"PATCH","path":"/api/communities/:tenantId/accounts/me/profile","params":true,"query":false,"body":true,"public":false},
   {"group":4,"name":"readOwnPreferences","method":"GET","path":"/api/communities/:tenantId/accounts/me/preferences","params":true,"query":false,"body":false,"public":false},
@@ -36,11 +35,7 @@ const operations = [
   {"group":6,"name":"memberDirectory","method":"GET","path":"/api/communities/:tenantId/directory","params":true,"query":true,"body":false,"public":false},
   {"group":6,"name":"ownerAccounts","method":"GET","path":"/api/communities/:tenantId/accounts","params":true,"query":true,"body":false,"public":false},
   {"group":6,"name":"accountFacts","method":"GET","path":"/api/communities/:tenantId/accounts/:userId","params":true,"query":false,"body":false,"public":false},
-  {"group":7,"name":"listStaff","method":"GET","path":"/api/communities/:tenantId/staff","params":true,"query":true,"body":false,"public":false},
-  {"group":7,"name":"readStaff","method":"GET","path":"/api/communities/:tenantId/staff/:userId","params":true,"query":false,"body":false,"public":false},
-  {"group":7,"name":"listParticipantPermissions","method":"GET","path":"/api/communities/:tenantId/participant-permissions","params":true,"query":true,"body":false,"public":false},
-  {"group":7,"name":"readParticipantPermissions","method":"GET","path":"/api/communities/:tenantId/accounts/:userId/permissions","params":true,"query":false,"body":false,"public":false},
-  {"group":7,"name":"saveParticipantPermissions","method":"PATCH","path":"/api/communities/:tenantId/accounts/:userId/permissions","params":true,"query":false,"body":true,"public":false},
+  {"group":7,"name":"readOwnParticipantPermissions","method":"GET","path":"/api/communities/:tenantId/accounts/me/permissions","params":true,"query":false,"body":false,"public":false},
   {"group":8,"name":"history","method":"GET","path":"/api/communities/:tenantId/history","params":true,"query":true,"body":false,"public":false},
 ];const baseline = JSON.parse(readFileSync(new URL('./fixtures/http-contract.json', import.meta.url), 'utf8'))
 
@@ -108,7 +103,7 @@ function harness(t) {
   }]
   const publicOps = Object.fromEntries(operations.filter(operation => operation.public).map(operation => stub(operation.name)))
   const protectedNames = new Set([...operations.filter(operation => !operation.public).map(operation => operation.name),
-    ...commandCases.map(([name]) => name), 'reviewAccount', 'pendingRequests'])
+    ...commandCases.map(([name]) => name), 'reviewAccount', 'pendingRequests', 'staffCandidates', 'listStaff', 'readStaff', 'listParticipantPermissions', 'readParticipantPermissions', 'saveParticipantPermissions'])
   const protectedOps = Object.fromEntries(Array.from(protectedNames, stub))
   const verify = async header => { verified.push(header); return header === authorization.authorization ? actorId : null }
   const app = Fastify({ bodyLimit: 8192, requestIdHeader: false, genReqId: () => randomUUID(),
@@ -169,10 +164,10 @@ function error(h, operation, response, status, code, head = false) {
 }
 
 test('community plugins register each migrated operation exactly once and dispatch only service inputs', async t => {
-  assert.equal(operations.length, 31)
+  assert.equal(operations.length, 26)
   assert.equal(operations.filter(operation => operation.public).length, 3)
-  assert.equal(operations.filter(operation => !operation.public).length, 28)
-  assert.equal(operations.filter(operation => operation.method === 'GET').length, 18)
+  assert.equal(operations.filter(operation => !operation.public).length, 23)
+  assert.equal(operations.filter(operation => operation.method === 'GET').length, 14)
   const h = harness(t)
   await h.app.ready()
   const expected = operations.flatMap(operation => [`${operation.method} ${operation.path}`,
@@ -362,12 +357,13 @@ test('directory and exact/owner facts retain ordered projections and bound param
 
 test('staff and participant services retain distinct projections and read/write denial mappings', async t => {
   const h = createHttpHarness(t)
-  for (const name of ['listStaff', 'readStaff', 'listParticipantPermissions', 'readParticipantPermissions']) {
-    const operation = operations.find(operation => operation.name === name), dto = response(operation).dto
-    const list = name.startsWith('list')
+  const operation = operations.find(operation => operation.name === 'approveJoinCommunityRequest')
+  const [,, , , staffPage, staffRecord, participantPage, participantRecord] = contract(operation).response[200].anyOf
+  for (const [kind, schema] of [['listStaff', staffPage], ['readStaff', staffRecord], ['listParticipantPermissions', participantPage], ['readParticipantPermissions', participantRecord]]) {
+    const dto = sample(schema), list = kind.startsWith('list')
     const queryStart = h.queries.length
     h.eligible(list ? dto.rows : [dto])
-    const received = await h.app.inject(input(operation))
+    const received = await h.app.inject({ ...input(operation), payload: { kind, ...(!list && { userId: targetId }) } })
     assert.equal(received.statusCode, 200)
     assert.deepEqual(received.json(), dto)
     const [, ...featureQueries] = h.queries.slice(queryStart)
@@ -377,11 +373,15 @@ test('staff and participant services retain distinct projections and read/write 
     assert.ok(parameters.includes(tenantId))
     assert.ok(parameters.includes(list ? 51 : targetId))
   }
-  for (const [name, status, code] of [['readStaff', 404, 'missing'], ['saveParticipantPermissions', 403, 'forbidden']]) {
-    const operation = operations.find(operation => operation.name === name)
-    if (name === 'readStaff') h.eligible([])
+  const own = operations.find(operation => operation.name === 'readOwnParticipantPermissions')
+  const dto = { ...response(own).dto, user_id: actorId }
+  h.eligible([dto])
+  assert.deepEqual((await h.app.inject(input(own))).json(), dto)
+  assert.ok(h.queries.at(-1).parameters.includes(actorId))
+  for (const [kind, status, code] of [['readStaff', 404, 'missing'], ['updateParticipantPermissions', 403, 'forbidden']]) {
+    if (kind === 'readStaff') h.eligible([])
     else h.eligible([{ id: tenantId }], [{ operational_status: 'active', accountId: actorId, standing: 'approved', role: null }])
-    error(h, operation, await h.app.inject(input(operation)), status, code)
+    error(h, operation, await h.app.inject({ ...input(operation), payload: { kind, userId: targetId, ...(kind === 'updateParticipantPermissions' && { can_post_public_events: true }) } }), status, code)
   }
 })
 
@@ -495,15 +495,13 @@ test('nullable scalars preserve valid values and reject malformed service output
 
 test('nullable staff fields preserve valid values, null, and legacy serializer behavior', async t => {
   const h = harness(t)
-  for (const name of ['getPublicCommunityDirectory', 'memberDirectory', 'staffCandidates']) {
+  for (const name of ['getPublicCommunityDirectory', 'memberDirectory']) {
     const operation = operations.find(operation => operation.name === name)
     const roles = ['owner', 'admin', null, 'unexpected-role']
-    const statuses = ['active', 'paused', null, 'unexpected-status']
     const dto = response(operation).dto
-    dto.rows = roles.map((staff_role, index) => ({
+    dto.rows = roles.map(staff_role => ({
       ...dto.rows[0],
       staff_role,
-      ...(name === 'staffCandidates' && { staff_status: statuses[index] }),
     }))
     h.queue(name, result(operation, dto))
     const received = await h.app.inject(input(operation))
@@ -590,8 +588,86 @@ test('staff commands return operation-specific review and queue projections', as
 test('the replaced staff command, review and entry queue routes are not registered', async t => {
   const h = harness(t)
   const path = `/api/communities/${tenantId}`
-  for (const [method, url] of [['POST', `${path}/commands`], ['GET', `${path}/activation-requests`], ['GET', `${path}/accounts/${targetId}/review`]]) {
+  for (const [method, url] of [['POST', `${path}/commands`], ['GET', `${path}/activation-requests`], ['GET', `${path}/accounts/${targetId}/review`], ['GET', `${path}/staff-candidates`], ['GET', `${path}/staff`], ['GET', `${path}/staff/${targetId}`], ['GET', `${path}/participant-permissions`], ['GET', `${path}/accounts/${targetId}/permissions`], ['PATCH', `${path}/accounts/${targetId}/permissions`]]) {
     assert.equal((await h.app.inject({ method, url, headers: authorization })).statusCode, 404)
   }
   assert.equal(h.calls.length, 0)
+})
+
+test('listStaffCandidates uses its own page projection and validated body', async t => {
+  const h = harness(t)
+  const request = { method: 'POST', url: `/api/communities/${tenantId}/staff/commands`, headers: authorization }
+  const row = { tenant_id: tenantId, user_id: targetId, standing: 'approved', display_name: 'Player', staff_role: 'admin', staff_status: 'paused' }
+  const rows = [row, { ...row, staff_role: null, staff_status: null }, { ...row, staff_role: 'unexpected-role', staff_status: 'unexpected-status' }]
+  for (const page of [{ rows, next: targetId }, { rows: [], next: null }]) {
+    h.queue('staffCandidates', { ...page, outcome: 'ignored', rows: page.rows.map(item => ({ ...item, internal_secret: 'omit' })) })
+    const received = await h.app.inject({ ...request, payload: { kind: 'listStaffCandidates', after: targetId } })
+    assert.equal(received.statusCode, 200)
+    assert.deepEqual(received.json(), page)
+    assert.deepEqual(h.calls.at(-1).args.slice(1), [{ tenantId }, { after: targetId }])
+  }
+  for (const payload of [{ kind: 'listStaffCandidates', after: 'invalid' }, { kind: 'listStaffCandidates', cursor: 'invalid' }]) {
+    assert.equal((await h.app.inject({ ...request, payload })).statusCode, 400)
+  }
+})
+
+test('staff record commands retain distinct page and exact projections', async t => {
+  const h = harness(t)
+  const request = { method: 'POST', url: `/api/communities/${tenantId}/staff/commands`, headers: authorization }
+  const metadata = { tenant_id: tenantId, user_id: targetId, created_at: '2026-11-04T00:00:00.000Z', updated_at: '2026-11-04T00:00:00.000Z', created_by: actorId, updated_by: actorId }
+  const row = { ...metadata, role: 'admin', status: 'paused', ...fullPermissions }
+  for (const page of [{ rows: [row], next: 'opaque-cursor' }, { rows: [], next: null }]) {
+    h.queue('listStaff', { ...page, outcome: 'ignore', rows: page.rows.map(item => ({ ...item, can_post_public_events: true })) })
+    const received = await h.app.inject({ ...request, payload: { kind: 'listStaff', cursor: 'opaque-cursor', limit: '2' } })
+    assert.equal(received.statusCode, 200)
+    assert.deepEqual(received.json(), page)
+    assert.deepEqual(h.calls.at(-1).args.slice(1), [{ tenantId }, { cursor: 'opaque-cursor', limit: '2' }])
+  }
+  h.queue('readStaff', { ...row, can_post_public_events: true })
+  const exact = await h.app.inject({ ...request, payload: { kind: 'readStaff', userId: targetId } })
+  assert.equal(exact.statusCode, 200)
+  assert.deepEqual(exact.json(), row)
+  assert.deepEqual(h.calls.at(-1).args.slice(1), [{ tenantId, userId: targetId }])
+  for (const payload of [{ kind: 'readStaff' }, { kind: 'readStaff', userId: targetId, target: actorId }, { kind: 'listStaff', limit: '0' }, { kind: 'listStaff', limit: 2 }, { kind: 'listStaff', after: targetId }]) {
+    assert.equal((await h.app.inject({ ...request, payload })).statusCode, 400)
+  }
+})
+
+test('participant permission management commands serialize only participant fields', async t => {
+  const h = harness(t)
+  const request = { method: 'POST', url: `/api/communities/${tenantId}/staff/commands`, headers: authorization }
+  const row = { tenant_id: tenantId, user_id: targetId, created_at: '2026-11-04T00:00:00.000Z', updated_at: '2026-11-04T00:00:00.000Z', created_by: actorId, updated_by: actorId, can_post_public_events: true }
+  for (const page of [{ rows: [row], next: 'opaque-cursor' }, { rows: [], next: null }]) {
+    h.queue('listParticipantPermissions', { ...page, rows: page.rows.map(item => ({ ...item, ...fullPermissions, role: 'admin', status: 'active' })) })
+    const received = await h.app.inject({ ...request, payload: { kind: 'listParticipantPermissions', cursor: 'opaque-cursor', limit: '1' } })
+    assert.equal(received.statusCode, 200)
+    assert.deepEqual(received.json(), page)
+    assert.deepEqual(h.calls.at(-1).args.slice(1), [{ tenantId }, { cursor: 'opaque-cursor', limit: '1' }])
+  }
+  for (const [name, payload, args] of [
+    ['readParticipantPermissions', { kind: 'readParticipantPermissions', userId: targetId }, [{ tenantId, userId: targetId }]],
+    ['saveParticipantPermissions', { kind: 'updateParticipantPermissions', userId: targetId, can_post_public_events: true }, [{ tenantId, userId: targetId }, { can_post_public_events: true }]],
+  ]) {
+    h.queue(name, { ...row, ...fullPermissions, role: 'admin', status: 'active' })
+    const received = await h.app.inject({ ...request, payload })
+    assert.equal(received.statusCode, 200)
+    assert.deepEqual(received.json(), row)
+    assert.deepEqual(h.calls.at(-1).args.slice(1), args)
+    assert.equal((await h.app.inject({ ...request, payload: { ...payload, can_grant_staff: true } })).statusCode, 400)
+  }
+  for (const payload of [{ kind: 'updateParticipantPermissions', userId: targetId }, { kind: 'updateParticipantPermissions', userId: targetId, can_post_public_events: 'true' }, { kind: 'readParticipantPermissions', userId: targetId, can_post_public_events: true }, { kind: 'listParticipantPermissions', limit: '101' }]) {
+    assert.equal((await h.app.inject({ ...request, payload })).statusCode, 400)
+  }
+})
+
+test('own participant permissions uses verified actor context and rejects additional query fields', async t => {
+  const h = harness(t)
+  const request = { method: 'GET', url: `/api/communities/${tenantId}/accounts/me/permissions`, headers: authorization }
+  const row = { tenant_id: tenantId, user_id: actorId, created_at: '2026-11-04T00:00:00.000Z', updated_at: '2026-11-04T00:00:00.000Z', created_by: actorId, updated_by: actorId, can_post_public_events: false }
+  h.queue('readOwnParticipantPermissions', { ...row, role: 'admin', ...fullPermissions })
+  const received = await h.app.inject(request)
+  assert.equal(received.statusCode, 200)
+  assert.deepEqual(received.json(), row)
+  assert.deepEqual(JSON.parse(JSON.stringify(h.calls.at(-1).args)), [{ actorId, requestId: h.requests.at(-1).id }, { tenantId }])
+  assert.equal((await h.app.inject({ ...request, url: request.url + '?userId=' + targetId })).statusCode, 400)
 })

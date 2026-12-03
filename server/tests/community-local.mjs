@@ -132,7 +132,7 @@ try {
   assert.equal((await readOwnCommunityEntryRequest(member)).request.request_id, second.requestId)
   await admin.query("update auth.users set banned_until=now()+interval '1 hour' where id=$1",[member.id])
   await cmd(owner, { kind: 'approveJoinRequest', requestId: second.requestId, revision: state.revision })
-  const candidates = (viewer, after) => send(viewer, '/api/communities/' + tenant + '/staff-candidates' + (after ? '?after=' + after : ''))
+  const candidates = (viewer, after) => cmd(viewer, {kind:'listStaffCandidates', after})
   assert.ok(!(await candidates(owner)).rows.some(r => r.user_id === member.id))
   await cmd(owner,{kind:'grantStaffAssignment',target:member.id},409)
   await admin.query('update auth.users set banned_until=null where id=$1',[member.id])

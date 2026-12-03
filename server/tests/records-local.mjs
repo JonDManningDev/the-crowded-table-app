@@ -70,9 +70,11 @@ try {
   const tenant=await community(owner), otherTenant=await community(outsider)
   const path='/api/communities/'+tenant
   const cmd=(actor,body,status=200)=>http(actor,path+'/staff/commands','POST',body,status)
-  const staff=(actor,target,status=200)=>http(actor,path+'/staff/'+target,'GET',undefined,status)
-  const permissions=(actor,target,value,status=200)=>http(actor,path+'/accounts/'+target+'/permissions',value===undefined?'GET':'PATCH',value===undefined?undefined:{can_post_public_events:value},status)
-  const list=(actor,kind,query='',status=200)=>http(actor,path+'/'+kind+query,'GET',undefined,status)
+  const staff=(actor,userId,status=200)=>cmd(actor,{kind:'readStaff',userId},status)
+  const permissions=(actor,userId,value,status=200)=>cmd(actor,value===undefined?{kind:'readParticipantPermissions',userId}:{kind:'updateParticipantPermissions',userId,can_post_public_events:value},status)
+  const ownPermissions=(actor,status=200)=>http(actor,path+'/accounts/me/permissions','GET',undefined,status)
+  const listKind=kind=>kind==='staff'?'listStaff':'listParticipantPermissions'
+  const list=(actor,kind,query='',status=200)=>cmd(actor,{kind:listKind(kind),...Object.fromEntries(new URLSearchParams(query))},status)
   const join={ profile:{displayName:'Records fixture',bio:null}}
   await http(pending, path + '/accounts/me/entry-request', 'POST', join)
   await http(owner,path+'/settings','PATCH',{auto_approve_users:true})
@@ -98,26 +100,32 @@ try {
     assert.equal((await list(actor,'participant-permissions')).rows.length,5)
   }
   for(const actor of [grant,member,pending]) {
-    assert.equal((await permissions(actor,actor.id)).can_post_public_events,false)
+    assert.deepEqual(Object.keys(await ownPermissions(actor)).sort(),expectedPermissions)
+    assert.equal((await ownPermissions(actor)).can_post_public_events,false)
+    await permissions(actor,actor.id,undefined,404)
     await permissions(actor,owner.id,undefined,404)
     await permissions(actor,actor.id,true,403)
     await list(actor,'participant-permissions','',404)
   }
   if(pending.id.toUpperCase()!==pending.id) await permissions(pending,pending.id.toUpperCase(),undefined,404)
+  await ownPermissions(outsider,404)
   await permissions(outsider,outsider.id,undefined,404)
   const missingPath='/api/communities/'+randomUUID()
-  for(const endpoint of ['/staff/'+owner.id,'/staff','/participant-permissions','/accounts/'+member.id+'/permissions']) {
-    await http(null,path+endpoint,'GET',undefined,401)
-    await http({token:'invalid'},path+endpoint,'GET',undefined,401)
-    await http(owner,'/api/communities/'+otherTenant+endpoint,'GET',undefined,404)
-    assert.equal((await http(owner,missingPath+endpoint,'GET',undefined,404)).code,'missing')
+  for(const body of [{kind:'readStaff',userId:owner.id},{kind:'listStaff'},{kind:'listParticipantPermissions'},{kind:'readParticipantPermissions',userId:member.id}]) {
+    await cmd(null,body,401)
+    await cmd({token:'invalid'},body,401)
+    await http(owner,'/api/communities/'+otherTenant+'/staff/commands','POST',body,404)
+    assert.equal((await http(owner,missingPath+'/staff/commands','POST',body,404)).code,'missing')
   }
-  assert.equal((await http(owner,missingPath+'/accounts/'+member.id+'/permissions','PATCH',{can_post_public_events:true},404)).code,'missing')
+  await ownPermissions(null,401);await ownPermissions({token:'invalid'},401)
+  await http(owner,'/api/communities/'+otherTenant+'/accounts/me/permissions','GET',undefined,404)
+  await http(owner,missingPath+'/accounts/me/permissions','GET',undefined,404)
+  assert.equal((await http(owner,missingPath+'/staff/commands','POST',{kind:'updateParticipantPermissions',userId:member.id,can_post_public_events:true},404)).code,'missing')
   await permissions(manager,outsider.id,true,404)
-  await http(owner,'/api/communities/'+otherTenant+'/accounts/'+outsider.id+'/permissions','PATCH',{can_post_public_events:true},403)
+  await http(owner,'/api/communities/'+otherTenant+'/staff/commands','POST',{kind:'updateParticipantPermissions',userId:outsider.id,can_post_public_events:true},403)
   for(const body of [{},{can_post_public_events:'true'},{can_post_public_events:true,user_id:outsider.id},
     {can_post_public_events:true,created_by:owner.id},{can_grant_staff:true},{can_post_public_events:true,standing:'approved'}]) {
-    await http(manager,path+'/accounts/'+member.id+'/permissions','PATCH',body,400)
+    await cmd(manager,{kind:'updateParticipantPermissions',userId:member.id,...body},400)
   }
   await send(owner,path+'/staff/'+member.id,{status:'active'},404,'PATCH')
   await staff(owner,randomUUID(),404)
@@ -139,7 +147,7 @@ try {
       if(next) {
         await list(kind==='staff'?grant:manager,kind,'?cursor='+next,400)
         await list(owner,kind==='staff'?'participant-permissions':'staff','?cursor='+next,400)
-        await http(outsider,'/api/communities/'+otherTenant+'/'+kind+'?cursor='+next,'GET',undefined,400)
+        await http(outsider,'/api/communities/'+otherTenant+'/staff/commands','POST',{kind:listKind(kind),cursor:next},400)
       }
     } while(next)
     assert.deepEqual(collected,all);assert.deepEqual([...all].sort(),all)
@@ -285,20 +293,20 @@ try {
   for(const actor of [pending,member]) assert.equal((await permissions(manager,actor.id,true)).can_post_public_events,true)
   assert.deepEqual(await http(pending,path+'/accounts/me/entry-request'),pendingRequest,'permission writes preserve pending request identity')
   await cmd(owner,{kind:'suspendAccount',target:member.id,revision:(await http(owner,path + '/staff/commands', 'POST', { kind: 'reviewAccount', target: member.id })).revision})
-  assert.equal((await permissions(member,member.id)).can_post_public_events,true)
+  assert.equal((await ownPermissions(member)).can_post_public_events,true)
   await permissions(member,member.id,false,403)
   await http(member, path + '/accounts/me/deactivate', 'POST', undefined, 200)
-  assert.equal((await permissions(member,member.id)).can_post_public_events,true)
+  assert.equal((await ownPermissions(member)).can_post_public_events,true)
   assert.equal((await permissions(manager,member.id,false)).can_post_public_events,false)
   await http(grant, path + '/accounts/me/deactivate', 'POST', undefined, 200)
-  assert.equal((await staff(grant,grant.id)).status,'paused');await list(grant,'staff','',404)
+  await staff(grant,grant.id,404);assert.equal((await staff(owner,grant.id)).status,'paused');await list(grant,'staff','',404)
   await http(grant, path + '/accounts/me/reactivate', 'POST', undefined, 200)
   await list(grant,'staff','',404);await cmd(owner,{kind:'resumeStaffAssignment',target:grant.id})
   assert.equal((await list(grant,'staff')).rows.length,3)
   await cmd(owner,{kind:'revokeStaffAssignment',target:grant.id})
-  assert.equal((await staff(grant,grant.id)).status,'revoked');await list(grant,'staff','',404)
+  await staff(grant,grant.id,404);assert.equal((await staff(owner,grant.id)).status,'revoked');await list(grant,'staff','',404)
   await admin.query("update auth.users set banned_until=now()+interval '1 hour' where id=$1",[manager.id])
-  await permissions(manager,manager.id,undefined,403);await permissions(manager,member.id,true,403)
+  await ownPermissions(manager,403);await permissions(manager,manager.id,undefined,403);await permissions(manager,member.id,true,403)
   assert.equal((await list(manager,'participant-permissions','?cursor=garbage',403)).code,'ineligible')
   await admin.query('update auth.users set banned_until=null where id=$1',[manager.id])
 
@@ -327,7 +335,8 @@ try {
     await permissions(manager,member.id,undefined,404)
     await list(manager,'participant-permissions',permissionPage,404)
     assert.equal((await list(manager,'participant-permissions','?cursor=garbage',404)).code,'missing')
-    assert.equal((await permissions(manager,manager.id)).user_id,manager.id)
+    assert.equal((await ownPermissions(manager)).user_id,manager.id)
+    await permissions(manager,manager.id,undefined,404)
   }
   const permittedPermissions=await readPermissions()
   assert.deepEqual(await duringLockedChange(
@@ -347,10 +356,11 @@ try {
     ()=>admin.query("update public.tenants set operational_status='archived' where id=$1",[tenant]),
     ()=>permissions(manager,member.id,true,403))
   for(const actor of [manager,grant,member,pending]) {
-    await staff(actor,actor.id,404);await permissions(actor,actor.id,undefined,404)
+    await staff(actor,actor.id,404);await ownPermissions(actor,404);await permissions(actor,actor.id,undefined,404)
     await list(actor,'staff','',404);await list(actor,'participant-permissions','',404)
   }
   assert.equal((await staff(owner,grant.id)).status,'revoked')
+  assert.deepEqual(await ownPermissions(owner),await permissions(owner,owner.id))
   assert.equal((await list(owner,'staff')).rows.length,3)
   assert.equal((await list(owner,'participant-permissions')).rows.length,5)
   assert.equal((await permissions(owner,member.id,true)).can_post_public_events,true)

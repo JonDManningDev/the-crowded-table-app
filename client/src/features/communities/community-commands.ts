@@ -32,11 +32,26 @@ export type StaffLifecycleCommand =
   | { kind: 'archiveCommunity' | 'restoreCommunity' }
 export type ReviewAccountCommand = { kind: 'reviewAccount'; target: string }
 export type ListEntryRequestsCommand = { kind: 'listEntryRequests'; after?: string }
-export type StaffCommand = StaffLifecycleCommand | ReviewAccountCommand | ListEntryRequestsCommand
+type RecordPaging = { cursor?: string; limit?: string }
+export type ListStaffCandidatesCommand = { kind: 'listStaffCandidates'; after?: string }
+export type ListStaffCommand = { kind: 'listStaff' } & RecordPaging
+export type ReadStaffCommand = { kind: 'readStaff'; userId: string }
+export type ListParticipantPermissionsCommand = { kind: 'listParticipantPermissions' } & RecordPaging
+export type ParticipantPermissionCommand =
+  | { kind: 'readParticipantPermissions'; userId: string }
+  | { kind: 'updateParticipantPermissions'; userId: string; can_post_public_events: boolean }
+export type StaffCommand = StaffLifecycleCommand | ReviewAccountCommand | ListEntryRequestsCommand |
+  ListStaffCandidatesCommand | ListStaffCommand | ReadStaffCommand | ListParticipantPermissionsCommand | ParticipantPermissionCommand
 export type AccountReview = { standing: 'pending' | 'approved' | 'suspended' | 'inactive'; revision: string }
 export type EntryRequest = {
   id: string; kind: 'join' | 'reactivation'; user_id: string; requested_at: string; revision: string;
   standing: AccountReview['standing']; first_approved_at: string | null; has_disciplinary_restriction: boolean; display_name: string | null
 }
-export type EntryRequestPage = { rows: EntryRequest[]; next: string | null }
+export type RecordPage<T> = { rows: T[]; next: string | null }
+export type EntryRequestPage = RecordPage<EntryRequest>
+export type StaffCandidate = { tenant_id: string; user_id: string; standing: 'approved'; display_name: string | null;
+  staff_role: 'owner' | 'admin' | null; staff_status: 'active' | 'paused' | 'revoked' | null }
+type RecordMetadata = { tenant_id: string; user_id: string; created_at: string; updated_at: string; created_by: string | null; updated_by: string | null }
+export type StaffRecord = RecordMetadata & StaffPermissions & { role: 'owner' | 'admin'; status: 'active' | 'paused' | 'revoked' }
+export type ParticipantPermissions = RecordMetadata & { can_post_public_events: boolean }
 export type CommandResult = { outcome: string; tenantId: string; revision?: string; requestId?: string }

@@ -87,7 +87,7 @@ try {
   assert.deepEqual(Object.keys(queued).sort(),['display_name','first_approved_at','has_disciplinary_restriction','id','kind','requested_at','revision','standing','user_id'])
   const reviewed=await http(owner,path + '/staff/commands', 'POST', { kind: 'reviewAccount', target: member.id })
   assert.deepEqual(Object.keys(reviewed).sort(),['revision','standing'])
-  const candidates=(await http(owner,path+'/staff-candidates')).rows
+  const candidates=(await cmd(owner,{kind:'listStaffCandidates'})).rows
   assert.ok(candidates.length);assert.deepEqual(Object.keys(candidates[0]).sort(),['display_name','staff_role','staff_status','standing','tenant_id','user_id'])
   await http(owner,'/api/user-accounts/me/profile','PUT',{display_name:'Runtime fixture',bio:null})
   await http(owner,path+'/copy/community.hero.heading','PUT',{text_value:'Runtime fixture'})

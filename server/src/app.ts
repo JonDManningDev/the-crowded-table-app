@@ -78,6 +78,7 @@ export function buildApi({ db, verify, cursors, cleanup }: BuildApiOptions) {
         readStaff: communityService.readStaff,
         listParticipantPermissions: communityService.listParticipantPermissions,
         readParticipantPermissions: communityService.readParticipantPermissions,
+        readOwnParticipantPermissions: communityService.readOwnParticipantPermissions,
         saveParticipantPermissions: communityService.saveParticipantPermissions,
         history: communityService.history,
       },

@@ -110,7 +110,7 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   await http(other, path + '/accounts/me/entry-request', 'POST', { profile: { displayName: 'Hosted other', bio: null } })
   const profile = await http(other, '/api/user-accounts/me/profile', 'PUT', { display_name: '  Hosted other  ', bio: '  Profile  ' })
   assert.equal(profile.profile.display_name, 'Hosted other'); assert.equal(profile.profile.bio, 'Profile')
-  await http(member, path + '/accounts/' + other.id + '/permissions', 'PATCH', { can_post_public_events: true }, 403)
+  await command(member, { kind: 'updateParticipantPermissions', userId: other.id, can_post_public_events: true }, 403)
   const accountRoot = /from (?:public\.)?community_accounts\b[\s\S]*for update/
   await race(other, tx => ownCommunityPreferences(tx, other.id, tenant, { show_global_profile: true }),
     () => http(other, path + '/accounts/me/deactivate', 'POST', undefined, 200), { root: accountRoot, initialTenantId: tenant })

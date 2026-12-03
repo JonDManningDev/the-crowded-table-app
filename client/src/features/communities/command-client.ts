@@ -1,5 +1,8 @@
 import { supabase } from '../../lib/supabase'
-import type { CommandResult, StaffCommand, StaffLifecycleCommand, ReviewAccountCommand, ListEntryRequestsCommand, AccountReview, EntryRequestPage, CreateCommunityInput } from './community-commands'
+import { staffFlags } from './community-commands'
+import type { CommandResult, StaffCommand, StaffLifecycleCommand, ReviewAccountCommand, ListEntryRequestsCommand, AccountReview, EntryRequestPage, CreateCommunityInput,
+  ListStaffCandidatesCommand, ListStaffCommand, ReadStaffCommand, ListParticipantPermissionsCommand, ParticipantPermissionCommand,
+  RecordPage, StaffCandidate, StaffRecord, ParticipantPermissions } from './community-commands'
 
 async function post(expectedUserId: string, path: string, body: StaffCommand | CreateCommunityInput) {
   if (!supabase) throw new Error('Community services are not configured.')
@@ -17,12 +20,37 @@ function lifecycleResult(result: Record<string, unknown>): CommandResult {
   if (typeof result.tenantId !== 'string' || !result.tenantId || typeof result.outcome !== 'string') throw new Error('Invalid command response')
   return result as CommandResult
 }
+function pageResult<T>(result: Record<string, unknown>, isRecord: (row: unknown) => row is T): RecordPage<T> {
+  if (!Array.isArray(result.rows) || !result.rows.every(isRecord) || (result.next !== null && typeof result.next !== 'string')) throw new Error('Invalid command response')
+  return { rows: result.rows, next: result.next }
+}
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+function isStaffRecord(row: unknown): row is StaffRecord {
+  return isObject(row) && typeof row.tenant_id === 'string' && typeof row.user_id === 'string' &&
+    ['owner', 'admin'].includes(String(row.role)) && ['active', 'paused', 'revoked'].includes(String(row.status)) &&
+    staffFlags.every(flag => typeof row[flag] === 'boolean')
+}
+function isParticipantPermissions(row: unknown): row is ParticipantPermissions {
+  return isObject(row) && typeof row.tenant_id === 'string' && typeof row.user_id === 'string' && typeof row.can_post_public_events === 'boolean'
+}
+function isStaffCandidate(row: unknown): row is StaffCandidate {
+  return isObject(row) && typeof row.tenant_id === 'string' && typeof row.user_id === 'string' && row.standing === 'approved' &&
+    (row.display_name === null || typeof row.display_name === 'string') &&
+    (row.staff_role === null || ['owner', 'admin'].includes(String(row.staff_role))) && (row.staff_status === null || ['active', 'paused', 'revoked'].includes(String(row.staff_status)))
+}
 export const submitCommunity = async (userId: string, input: CreateCommunityInput) => lifecycleResult(await post(userId, '/api/communities', input))
 
 export function sendStaffCommand(userId: string, tenantId: string, input: StaffLifecycleCommand): Promise<CommandResult>
 export function sendStaffCommand(userId: string, tenantId: string, input: ReviewAccountCommand): Promise<AccountReview>
 export function sendStaffCommand(userId: string, tenantId: string, input: ListEntryRequestsCommand): Promise<EntryRequestPage>
-export function sendStaffCommand(userId: string, tenantId: string, input: StaffCommand): Promise<CommandResult | AccountReview | EntryRequestPage>
+export function sendStaffCommand(userId: string, tenantId: string, input: ListStaffCandidatesCommand): Promise<RecordPage<StaffCandidate>>
+export function sendStaffCommand(userId: string, tenantId: string, input: ListStaffCommand): Promise<RecordPage<StaffRecord>>
+export function sendStaffCommand(userId: string, tenantId: string, input: ReadStaffCommand): Promise<StaffRecord>
+export function sendStaffCommand(userId: string, tenantId: string, input: ListParticipantPermissionsCommand): Promise<RecordPage<ParticipantPermissions>>
+export function sendStaffCommand(userId: string, tenantId: string, input: ParticipantPermissionCommand): Promise<ParticipantPermissions>
+export function sendStaffCommand(userId: string, tenantId: string, input: StaffCommand): Promise<CommandResult | AccountReview | EntryRequestPage | RecordPage<StaffCandidate> | RecordPage<StaffRecord> | RecordPage<ParticipantPermissions> | StaffRecord | ParticipantPermissions>
 export async function sendStaffCommand(userId: string, tenantId: string, input: StaffCommand) {
   const result = await post(userId, '/api/communities/' + encodeURIComponent(tenantId) + '/staff/commands', input)
   switch (input.kind) {
@@ -32,6 +60,19 @@ export async function sendStaffCommand(userId: string, tenantId: string, input: 
     case 'listEntryRequests':
       if (!Array.isArray(result.rows) || (result.next !== null && typeof result.next !== 'string')) throw new Error('Invalid command response')
       return result as EntryRequestPage
+    case 'listStaffCandidates':
+      return pageResult(result, isStaffCandidate)
+    case 'listStaff':
+      return pageResult(result, isStaffRecord)
+    case 'readStaff':
+      if (!isStaffRecord(result)) throw new Error('Invalid command response')
+      return result
+    case 'listParticipantPermissions':
+      return pageResult(result, isParticipantPermissions)
+    case 'readParticipantPermissions':
+    case 'updateParticipantPermissions':
+      if (!isParticipantPermissions(result)) throw new Error('Invalid command response')
+      return result
     default:
       return lifecycleResult(result)
   }

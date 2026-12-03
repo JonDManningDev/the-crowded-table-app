@@ -29,16 +29,16 @@ function errorResponse(h, response, status, code, cache = 'private, no-store', h
   else assert.deepEqual(response.json(), { code, requestId })
 }
 
-test('registration contract: 43 operations, 26 automatic HEADs, complete schemas and effective limits', async t => {
+test('registration contract: 38 operations, 22 automatic HEADs, complete schemas and effective limits', async t => {
   const h = createHttpHarness(t)
   await h.app.ready()
   const actual = h.contract()
   assert.deepEqual(actual, baseline)
-  assert.equal(actual.routes.length, 69)
-  assert.equal(new Set(actual.routes.map(r => `${r.method} ${r.path}`)).size, 69)
+  assert.equal(actual.routes.length, 60)
+  assert.equal(new Set(actual.routes.map(r => `${r.method} ${r.path}`)).size, 60)
   assert.deepEqual(actual.routes.reduce((counts, r) => ({ ...counts, [r.method]: (counts[r.method] ?? 0) + 1 }), {}),
-    { GET: 26, HEAD: 26, POST: 5, PATCH: 5, PUT: 4, DELETE: 3 })
-  assert.equal(Object.keys(actual.schemas).length, 43)
+    { GET: 22, HEAD: 22, POST: 5, PATCH: 4, PUT: 4, DELETE: 3 })
+  assert.equal(Object.keys(actual.schemas).length, 38)
   assert.deepEqual(actual.root, { bodyLimit: 8192, requestIdHeader: false })
   assert.deepEqual(Object.entries(actual.schemas).filter(([, schema]) => schema === null).map(([key]) => key),
     ['GET /health/live', 'GET /health/ready'])
@@ -58,7 +58,7 @@ test('registration contract: 43 operations, 26 automatic HEADs, complete schemas
 test('every protected operation and generated HEAD rejects absent/invalid identity before database execution', async t => {
   const h = createHttpHarness(t)
   const protectedRoutes = baseline.routes.filter(r => r.authentication === 'required-onRequest')
-  assert.equal(protectedRoutes.length, 59)
+  assert.equal(protectedRoutes.length, 50)
   for (const route of protectedRoutes) {
     for (const token of [undefined, 'Bearer invalid']) {
       const before = h.verifications.length

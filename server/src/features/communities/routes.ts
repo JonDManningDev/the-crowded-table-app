@@ -75,6 +75,18 @@ export const communityRoutes: FastifyPluginAsyncTypebox<{ service: ProtectedComm
           return service.restoreCommunity(context, tenantId)
         case 'listEntryRequests':
           return service.pendingRequests(context, { tenantId }, { after: command.after })
+        case 'listStaffCandidates':
+          return service.staffCandidates(context, { tenantId }, { after: command.after })
+        case 'listStaff':
+          return service.listStaff(context, { tenantId }, { cursor: command.cursor, limit: command.limit })
+        case 'readStaff':
+          return service.readStaff(context, { tenantId, userId: command.userId })
+        case 'listParticipantPermissions':
+          return service.listParticipantPermissions(context, { tenantId }, { cursor: command.cursor, limit: command.limit })
+        case 'readParticipantPermissions':
+          return service.readParticipantPermissions(context, { tenantId, userId: command.userId })
+        case 'updateParticipantPermissions':
+          return service.saveParticipantPermissions(context, { tenantId, userId: command.userId }, { can_post_public_events: command.can_post_public_events })
         case 'reviewAccount': {
           try {
             const reviewed = await service.reviewAccount(context, { tenantId, target: command.target })
@@ -97,9 +109,6 @@ export const communityRoutes: FastifyPluginAsyncTypebox<{ service: ProtectedComm
     const result = await service.readOwnCommunityEntryRequest(getAuthenticatedContext(request), request.params)
     if ('status' in result) return reply.code(result.status).send({ code: 'missing', requestId: request.id })
     return result
-  })
-  routes.get("/api/communities/:tenantId/staff-candidates", { schema: schemas.staffCandidatesSchema }, async request => {
-    return await service.staffCandidates(getAuthenticatedContext(request), request.params, request.query)
   })
 
   // Profiles and preferences
@@ -126,12 +135,8 @@ export const communityRoutes: FastifyPluginAsyncTypebox<{ service: ProtectedComm
   routes.get("/api/communities/:tenantId/accounts", { schema: schemas.ownerAccountsSchema }, request => service.ownerAccounts(getAuthenticatedContext(request), request.params, request.query))
   routes.get("/api/communities/:tenantId/accounts/:userId", { schema: schemas.accountFactsSchema }, request => service.accountFacts(getAuthenticatedContext(request), request.params))
 
-  // Staff and participant permissions
-  routes.get("/api/communities/:tenantId/staff", { schema: schemas.listStaffSchema }, request => service.listStaff(getAuthenticatedContext(request), request.params, request.query))
-  routes.get("/api/communities/:tenantId/staff/:userId", { schema: schemas.readStaffSchema }, request => service.readStaff(getAuthenticatedContext(request), request.params))
-  routes.get("/api/communities/:tenantId/participant-permissions", { schema: schemas.listParticipantPermissionsSchema }, request => service.listParticipantPermissions(getAuthenticatedContext(request), request.params, request.query))
-  routes.get("/api/communities/:tenantId/accounts/:userId/permissions", { schema: schemas.readParticipantPermissionsSchema }, request => service.readParticipantPermissions(getAuthenticatedContext(request), request.params))
-  routes.patch("/api/communities/:tenantId/accounts/:userId/permissions", { schema: schemas.saveParticipantPermissionsSchema }, request => service.saveParticipantPermissions(getAuthenticatedContext(request), request.params, request.body))
+  // Self-service participant permissions
+  routes.get("/api/communities/:tenantId/accounts/me/permissions", { schema: schemas.readOwnParticipantPermissionsSchema }, request => service.readOwnParticipantPermissions(getAuthenticatedContext(request), request.params))
 
   // Audit history
   routes.get("/api/communities/:tenantId/history", { schema: schemas.historySchema }, async request => {

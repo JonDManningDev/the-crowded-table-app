@@ -153,7 +153,7 @@ Application errors use a JSON response containing `code` and `requestId`. In par
   - Participant permissions: `listParticipantPermissions`, `readParticipantPermissions`, `updateParticipantPermissions`.
   - Community administration: `updateDetails`, `updateSettings`, `saveCopy`, `deleteCopy`, `archiveCommunity`, `restoreCommunity`, `audit`.
 
-The 13 implemented kinds are `approveJoinRequest`, `suspendAccount`, `removeUserFromCommunity`, `clearAccountRestriction`, `listEntryRequests`, `reviewAccount`, `grantStaffAssignment`, `resumeStaffAssignment`, `revokeStaffAssignment`, `reappointStaff`, `updateStaffPermissions`, `archiveCommunity` and `restoreCommunity`. The other 12 kinds remain planned, with their existing administrative paths retained until the applicable checkpoint. Each of the 25 intended command kinds has its own required fields, return contract and staff or owner authorization requirements. See the [route reorganization specification](docs/34-community-api-route-reorganization-spec.md) for the mapping and authority boundaries.
+Nineteen kinds are implemented: all of the listed staff management and participant permission kinds, the community account management kinds except `listAccounts`, and `archiveCommunity` and `restoreCommunity`. The remaining six kinds are planned, with their existing administrative paths retained until the applicable checkpoint. Each of the 25 intended command kinds has its own required fields, return contract and staff or owner authorization requirements. See the [route reorganization specification](docs/34-community-api-route-reorganization-spec.md) for the mapping and authority boundaries.
 
 #### Profiles and Preferences
 

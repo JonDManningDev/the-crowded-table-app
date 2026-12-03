@@ -246,45 +246,45 @@ test('real local operations retry with fresh authorization and one committed out
     })
 
     await t.test('failure after batched audit insertion rolls back mutation, event and categories before one retry', async () => {
-      const result = await faulted(owner, path + '/accounts/' + member.id + '/permissions',
-        { can_post_public_events: true },
-        { match: /insert into "tenant_admin_actions"/, codes: ['40001'] }, 200, 'PATCH')
+      const result = await faulted(owner, path + '/staff/commands',
+        { kind: 'updateParticipantPermissions', userId: member.id, can_post_public_events: true },
+        { match: /insert into "tenant_admin_actions"/, codes: ['40001'] }, 200)
       assert.equal(result.attempts, 2)
       const committed = await events(result.operation)
       assert.equal(committed.length, 1)
       assert.equal(committed[0].action, 'community_permissions_changed')
       assert.deepEqual(committed[0].details, { before: false, after: true })
       assert.deepEqual(committed[0].categories, ['community_account'])
-      const noop = await faulted(owner, path + '/accounts/' + member.id + '/permissions',
-        { can_post_public_events: true }, { match: /never/, codes: [] }, 200, 'PATCH')
+      const noop = await faulted(owner, path + '/staff/commands',
+        { kind: 'updateParticipantPermissions', userId: member.id, can_post_public_events: true }, { match: /never/, codes: [] }, 200)
       assert.deepEqual(await events(noop.operation), [])
     })
 
     await t.test('participant-permission retry uses current authority and leaves the rolled-back change unapplied', async () => {
       await command(owner, { kind: 'updateStaffPermissions', target: manager.id, permissions: { can_manage_community_permissions: true } })
-      const url = path + '/accounts/' + member.id + '/permissions'
-      const result = await faulted(manager, url, { can_post_public_events: false }, {
+      const url = path + '/staff/commands'
+      const result = await faulted(manager, url, { kind: 'updateParticipantPermissions', userId: member.id, can_post_public_events: false }, {
         match: /insert into "tenant_admin_actions"/,
         codes: ['40P01'],
         afterRollback: () => command(owner, {
           kind: 'updateStaffPermissions', target: manager.id, permissions: { can_manage_community_permissions: false },
         }),
-      }, 403, 'PATCH')
+      }, 403)
       assert.equal(result.attempts, 2)
       assert.equal(result.value.code, 'forbidden')
       const contexts = result.queries.filter(query => query.text.includes('begin_actor_context'))
       assert.deepEqual(contexts.map(query => query.parameters[2]), [tenant, tenant])
       assert.deepEqual(await events(result.operation), [])
-      assert.equal((await request(controlApp, owner, url)).can_post_public_events, true)
+      assert.equal((await request(controlApp, owner, url, { kind: 'readParticipantPermissions', userId: member.id })).can_post_public_events, true)
     })
 
     await t.test('failure after audit batch leaves neither mutation nor event committed', async () => {
-      const result = await faulted(owner, path + '/accounts/' + member.id + '/permissions',
-        { can_post_public_events: false },
-        { match: /insert into "tenant_admin_actions"/, codes: ['23505'] }, 503, 'PATCH')
+      const result = await faulted(owner, path + '/staff/commands',
+        { kind: 'updateParticipantPermissions', userId: member.id, can_post_public_events: false },
+        { match: /insert into "tenant_admin_actions"/, codes: ['23505'] }, 503)
       assert.equal(result.attempts, 1)
       assert.deepEqual(await events(result.operation), [])
-      const current = await request(controlApp, owner, path + '/accounts/' + member.id + '/permissions')
+      const current = await request(controlApp, owner, path + '/staff/commands', { kind: 'readParticipantPermissions', userId: member.id })
       assert.equal(current.can_post_public_events, true)
     })
 

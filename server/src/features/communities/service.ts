@@ -203,6 +203,9 @@ export function createCommunityService({ db, cursors }: CommunityDependencies) {
     readParticipantPermissions(requestContext: AuthenticatedContext, params: AccountParams) {
       return withEligibleActorTransaction(db, requestContext, tx => readAccountRecord(tx, requestContext.actorId, params.tenantId, 'participant', params.userId))
     },
+    readOwnParticipantPermissions(requestContext: AuthenticatedContext, params: TenantParams) {
+      return withEligibleActorTransaction(db, requestContext, tx => readOwnParticipantPermissions(tx, requestContext.actorId, params.tenantId))
+    },
     saveParticipantPermissions(requestContext: AuthenticatedContext, params: AccountParams, input: ParticipantPermissionInput) {
       return withEligibleActorTransaction(db, requestContext, (tx, auditEvents) => setParticipantPermission(tx, requestContext.actorId, params.tenantId, params.userId, input.can_post_public_events, auditEvents), { initialTenantId: params.tenantId })
     },
@@ -1079,11 +1082,26 @@ async function readAccountRecord<K extends RecordKind>(tx: Tx, actor: string, te
     left join public.community_accounts viewer on viewer.tenant_id=t.id and viewer.user_id=${actor}
     left join public.tenant_staff_assignments staff on staff.tenant_id=t.id and staff.user_id=${actor}
     where r.tenant_id=${tenant} and r.user_id=${target}
-      and ((t.operational_status='active' and ${target}::text=${actor}::text)
+      and ((${kind === 'staff'} and t.operational_status='active' and ${target}::text=${actor}::text
+          and viewer.standing='approved' and staff.status='active')
         or (viewer.standing='approved' and staff.status='active'
           and ${sql.ref(kind === 'staff' ? 'staff.can_grant_staff' : 'staff.can_manage_community_permissions')}
           and (t.operational_status='active' or staff.role='owner')))
   `.execute(tx)).rows[0]
+  if (!row) throw new ApplicationError(404, 'missing')
+  return row
+}
+async function readOwnParticipantPermissions(tx: Tx, actor: string, tenant: string): Promise<Records['participant']> {
+  const row = await tx.withSchema('public').selectFrom('community_account_permissions as r')
+    .innerJoin('tenants as t', 't.id', 'r.tenant_id')
+    .leftJoin('community_accounts as viewer', join => join.onRef('viewer.tenant_id', '=', 't.id').on('viewer.user_id', '=', actor))
+    .leftJoin('tenant_staff_assignments as staff', join => join.onRef('staff.tenant_id', '=', 't.id').on('staff.user_id', '=', actor))
+    .where('r.tenant_id', '=', tenant).where('r.user_id', '=', actor)
+    .where(eb => eb.or([
+      eb('t.operational_status', '=', 'active'),
+      eb.and([eb('viewer.standing', '=', 'approved'), eb('staff.status', '=', 'active'), eb('staff.role', '=', 'owner')]),
+    ]))
+    .select(columns.participant.map(column => `r.${column}` as const)).executeTakeFirst()
   if (!row) throw new ApplicationError(404, 'missing')
   return row
 }

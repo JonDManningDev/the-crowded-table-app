@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createCommunity, readCommunityCreationOptions } from './api'
 import { sendStaffCommand } from './command-client'
+import { staffFlags } from './community-commands'
 import { validateCommunityCreation } from './creation'
 import type { CommunityCreationDraft } from './types'
 
@@ -99,4 +100,27 @@ it('does not issue a staff command for a changed session and rejects mismatched 
   expect(send).not.toHaveBeenCalled()
   send.mockResolvedValueOnce(Response.json({ outcome: 'saved', tenantId: 'tenant' }))
   await expect(sendStaffCommand('viewer', 'tenant', { kind: 'reviewAccount', target: 'member' })).rejects.toThrow('Invalid command response')
+})
+
+it('uses distinct record and page results for staff and participant permission operations', async () => {
+  const metadata = { tenant_id: 'tenant', user_id: 'member', created_at: '2026-12-03T00:00:00Z', updated_at: '2026-12-03T00:00:00Z', created_by: null, updated_by: null }
+  const participant = { ...metadata, can_post_public_events: true }
+  const staff = { ...metadata, role: 'admin', status: 'active', ...Object.fromEntries(staffFlags.map(flag => [flag, false])) }
+  const candidate = { tenant_id: 'tenant', user_id: 'member', standing: 'approved', display_name: 'Player', staff_role: null, staff_status: null }
+  const cases = [
+    [{ kind: 'listStaffCandidates', after: 'member' }, { rows: [candidate], next: null }],
+    [{ kind: 'listStaff', cursor: 'opaque', limit: '2' }, { rows: [staff], next: 'next' }],
+    [{ kind: 'readStaff', userId: 'member' }, staff],
+    [{ kind: 'listParticipantPermissions', limit: '1' }, { rows: [], next: null }],
+    [{ kind: 'readParticipantPermissions', userId: 'member' }, participant],
+    [{ kind: 'updateParticipantPermissions', userId: 'member', can_post_public_events: true }, participant],
+  ] as const
+  for (const [input, result] of cases) {
+    send.mockResolvedValueOnce(Response.json(result))
+    expect(await sendStaffCommand('viewer', 'tenant/id', input)).toEqual(result)
+    const [url, init] = send.mock.calls.at(-1)!
+    expect([url, init.method, init.headers.Authorization, JSON.parse(init.body)]).toEqual(['/api/communities/tenant%2Fid/staff/commands', 'POST', 'Bearer fixture', input])
+  }
+  send.mockResolvedValueOnce(Response.json(participant))
+  await expect(sendStaffCommand('viewer', 'tenant', { kind: 'readStaff', userId: 'member' })).rejects.toThrow('Invalid command response')
 })

@@ -188,6 +188,7 @@ export type ProtectedCommunityOperations = Pick<CommunityService,
   | "readStaff"
   | "listParticipantPermissions"
   | "readParticipantPermissions"
+  | "readOwnParticipantPermissions"
   | "saveParticipantPermissions"
   | "history">
 
