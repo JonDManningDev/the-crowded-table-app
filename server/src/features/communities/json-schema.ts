@@ -198,20 +198,10 @@ export const memberDirectorySchema = {
   },
 } as const
 
-export const ownerAccountsSchema = {
-  params: tenantParams,
-  querystring: directoryQuery,
-  response: {
-    200: Type.Object(
-      { rows: Type.Array(accountFacts),
-        next: nullableText },
-      { additionalProperties: false }),
-    400: errorResponse,
-    401: errorResponse,
-    403: errorResponse,
-    404: errorResponse,
-  },
-} as const
+const ownerAccountsResponse = Type.Object(
+  { rows: Type.Array(accountFacts),
+    next: nullableText },
+  { additionalProperties: false })
 
 export const accountFactsSchema = {
   params: accountParams,
@@ -269,8 +259,6 @@ const copyResponse = Type.Object(
         { additionalProperties: false })) },
   { additionalProperties: false })
 
-const copyParams = Type.Object({ tenantId: uuid, contentKey: copyKey }, { additionalProperties: false })
-
 export const readCommunityLandingSchema = {
   params: slugParams,
   querystring: emptyQuery,
@@ -302,24 +290,7 @@ export const readDetailsSchema = {
   },
 } as const
 
-export const saveDetailsSchema = {
-  params: tenantParams,
-  querystring: emptyQuery,
-  body: Type.Partial(
-    Type.Object(
-      detailInput,
-      { additionalProperties: false }),
-    { additionalProperties: false,
-      required: [],
-      minProperties: 1 }),
-  response: {
-    200: detailsResponse,
-    400: errorResponse,
-    401: errorResponse,
-    403: errorResponse,
-    404: errorResponse,
-  },
-} as const
+const detailEdits = Type.Partial(Type.Object(detailInput, { additionalProperties: false }))
 
 export const readSettingsSchema = {
   params: tenantParams,
@@ -333,52 +304,10 @@ export const readSettingsSchema = {
   },
 } as const
 
-export const saveSettingsSchema = {
-  params: tenantParams,
-  querystring: emptyQuery,
-  body: Type.Partial(
-    settingsInput,
-    { additionalProperties: false,
-      required: [],
-      minProperties: 1 }),
-  response: {
-    200: settingsResponse,
-    400: errorResponse,
-    401: errorResponse,
-    403: errorResponse,
-    404: errorResponse,
-  },
-} as const
+const settingEdits = Type.Partial(settingsInput)
 
 export const readCopySchema = {
   params: tenantParams,
-  querystring: emptyQuery,
-  response: {
-    200: copyResponse,
-    400: errorResponse,
-    401: errorResponse,
-    403: errorResponse,
-    404: errorResponse,
-  },
-} as const
-
-export const saveCopySchema = {
-  params: copyParams,
-  querystring: emptyQuery,
-  body: Type.Object(
-    { text_value: Type.String({ maxLength: 2000, minLength: 1 }) },
-    { additionalProperties: false }),
-  response: {
-    200: copyResponse,
-    400: errorResponse,
-    401: errorResponse,
-    403: errorResponse,
-    404: errorResponse,
-  },
-} as const
-
-export const deleteCopySchema = {
-  params: copyParams,
   querystring: emptyQuery,
   response: {
     200: copyResponse,
@@ -563,6 +492,38 @@ export const withdrawCommunityEntryRequestSchema = {
   },
 } as const
 
+/*
+ * Audit history
+ */
+
+const historyCategory = Type.Enum([...auditCategories], { type: 'string' })
+
+const historyQuery = Type.Object(
+  { target: Type.Optional(uuid),
+    category: Type.Optional(historyCategory),
+    eventId: Type.Optional(uuid),
+    cursor: Type.Optional(Type.String({ maxLength: 1024 })),
+    limit: Type.Optional(Type.String({ pattern: '^([1-9]|[1-9][0-9]|100)$' })), },
+  { additionalProperties: false })
+
+const historyResponse = Type.Object(
+  { rows: Type.Array(
+      Type.Object(
+        { id: uuid,
+          tenant_id: uuid,
+          action: Type.String(),
+          target_user_id: nullableUuid,
+          content_key: nullableText,
+          created_at: timestamp,
+          created_by: nullableUuid,
+          operation_id: uuid,
+          reason: nullableText,
+          details: Type.Object({}, { additionalProperties: true }),
+          categories: Type.Array(historyCategory), },
+        { additionalProperties: false })),
+    next: nullableText, },
+  { additionalProperties: false })
+
 export const staffCommandResponses = {
   approveJoinRequest: commandResponse,
   suspendAccount: commandResponse,
@@ -583,6 +544,12 @@ export const staffCommandResponses = {
   listParticipantPermissions: participantPageResponse,
   readParticipantPermissions: participantPermissions,
   updateParticipantPermissions: participantPermissions,
+  listAccounts: ownerAccountsResponse,
+  updateDetails: detailsResponse,
+  updateSettings: settingsResponse,
+  saveCopy: copyResponse,
+  deleteCopy: copyResponse,
+  audit: historyResponse,
 } as const
 
 export const executeStaffCommandSchema = {
@@ -607,53 +574,20 @@ export const executeStaffCommandSchema = {
     Type.Object({ kind: Type.Literal('listParticipantPermissions'), ...recordQuery.properties }, { additionalProperties: false }),
     Type.Object({ kind: Type.Literal('readParticipantPermissions'), userId: uuid }, { additionalProperties: false }),
     Type.Object({ kind: Type.Literal('updateParticipantPermissions'), userId: uuid, can_post_public_events: Type.Boolean() }, { additionalProperties: false }),
+    Type.Object({ kind: Type.Literal('listAccounts'), ...paging }, { additionalProperties: false }),
+    Type.Object({ kind: Type.Literal('updateDetails'), ...detailEdits.properties }, { additionalProperties: false, minProperties: 2 }),
+    Type.Object({ kind: Type.Literal('updateSettings'), ...settingEdits.properties }, { additionalProperties: false, minProperties: 2 }),
+    Type.Object({ kind: Type.Literal('saveCopy'), contentKey: copyKey, text_value: publicCopy.text_value }, { additionalProperties: false }),
+    Type.Object({ kind: Type.Literal('deleteCopy'), contentKey: copyKey }, { additionalProperties: false }),
+    Type.Object({ kind: Type.Literal('audit'), ...historyQuery.properties }, { additionalProperties: false }),
   ]),
   querystring: emptyQuery,
   response: {
-    200: Type.Union([commandResponse, entryRequestsResponse, reviewAccountResponse, staffCandidatesResponse, staffPageResponse, staffRecord, participantPageResponse, participantPermissions]),
+    200: Type.Union([commandResponse, entryRequestsResponse, reviewAccountResponse, staffCandidatesResponse, staffPageResponse, staffRecord, participantPageResponse, participantPermissions, ownerAccountsResponse, detailsResponse, settingsResponse, copyResponse, historyResponse]),
     400: errorResponse,
     401: errorResponse,
     403: errorResponse,
     404: errorResponse,
     409: errorResponse,
-  },
-} as const
-
-/*
- * Audit history
- */
-
-const historyCategory = Type.Enum([...auditCategories], { type: 'string' })
-
-export const historySchema = {
-  params: tenantParams,
-  querystring: Type.Object(
-    { target: Type.Optional(uuid),
-      category: Type.Optional(historyCategory),
-      eventId: Type.Optional(uuid),
-      cursor: Type.Optional(Type.String({ maxLength: 1024 })),
-      limit: Type.Optional(Type.String({ pattern: '^([1-9]|[1-9][0-9]|100)$' })), },
-    { additionalProperties: false }),
-  response: {
-    200: Type.Object(
-      { rows: Type.Array(
-          Type.Object(
-            { id: uuid,
-              tenant_id: uuid,
-              action: Type.String(),
-              target_user_id: nullableUuid,
-              content_key: nullableText,
-              created_at: timestamp,
-              created_by: nullableUuid,
-              operation_id: uuid,
-              reason: nullableText,
-              details: Type.Object({}, { additionalProperties: true }),
-              categories: Type.Array(historyCategory), },
-            { additionalProperties: false })),
-        next: nullableText, },
-      { additionalProperties: false }),
-    400: errorResponse,
-    401: errorResponse,
-    403: errorResponse,
   },
 } as const

@@ -77,7 +77,7 @@ try {
   const list=(actor,kind,query='',status=200)=>cmd(actor,{kind:listKind(kind),...Object.fromEntries(new URLSearchParams(query))},status)
   const join={ profile:{displayName:'Records fixture',bio:null}}
   await http(pending, path + '/accounts/me/entry-request', 'POST', join)
-  await http(owner,path+'/settings','PATCH',{auto_approve_users:true})
+  await http(owner,path+'/staff/commands','POST',{kind:'updateSettings',auto_approve_users:true})
   for(const actor of [grant,manager,member]) await http(actor, path + '/accounts/me/entry-request', 'POST', join)
   for(const actor of [grant,manager]) await cmd(owner,{kind:'grantStaffAssignment',target:actor.id})
   await cmd(owner,{kind:'updateStaffPermissions',target:grant.id,permissions:{can_grant_staff:true,can_audit_staff_accounts:true}})
@@ -240,8 +240,8 @@ try {
   assert.equal(audit.length,1);assert.deepEqual(audit[0].details,{before:false,after:true})
   assert.deepEqual(audit[0].categories,['community_account']);assert.equal(audit[0].created_by,manager.id)
   assert.equal(audit[0].target_user_id,grant.id);assert.equal(audit[0].reason,null);assert.ok(audit[0].operation_id)
-  assert.equal((await http(grant,path+'/history?eventId='+audit[0].id)).rows.length,0)
-  assert.equal((await http(manager,path+'/history?eventId='+audit[0].id)).rows.length,1)
+  assert.equal((await http(grant,path+'/staff/commands','POST',{kind:'audit',eventId:audit[0].id})).rows.length,0)
+  assert.equal((await http(manager,path+'/staff/commands','POST',{kind:'audit',eventId:audit[0].id})).rows.length,1)
   await assert.rejects(withEligibleActorTransaction(db, { actorId: manager.id, requestId: randomUUID() },async (tx, auditEvents)=>{
     await setParticipantPermission(tx,manager.id,tenant,grant.id,false, auditEvents);throw Error('injected rollback')
   }, { initialTenantId: tenant }),/injected rollback/)

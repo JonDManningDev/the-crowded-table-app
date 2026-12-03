@@ -62,10 +62,10 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   const verify = verifyBearer(projectUrl, anonKey)
   const path = '/api/communities/' + tenant
   const command = (actor, body, status = 200) => http(actor, path + '/staff/commands', 'POST', body, status)
-  const settings = (actor, body, status = 200) => http(actor, path + '/settings', 'PATCH', body, status)
+  const settings = (actor, body, status = 200) => http(actor, path + '/staff/commands', 'POST', { kind: 'updateSettings', ...body }, status)
   const preferences = (actor, body, status = 200) => http(actor, path + '/accounts/me/preferences', body ? 'PATCH' : 'GET', body, status)
   const review = actor => http(owner, path + '/staff/commands', 'POST', { kind: 'reviewAccount', target: actor.id })
-  const history = actor => http(actor, path + '/history?limit=100')
+  const history = actor => http(actor, path + '/staff/commands', 'POST', { kind: 'audit', limit: '100' })
   const transaction = (actor, work, options) => withEligibleActorTransaction(db, { actorId: actor.id, requestId: randomUUID() }, work, options)
 
   // A held service operation uses the same locks and actual runtime as HTTP.
@@ -167,7 +167,7 @@ export async function focusedPolicyChecks({ db, endpoint, owner, member, other, 
   async function faulted(actor, payload, fault, expected) {
     pool.fault = fault; pool.attempts = 0
     try {
-      const response = await app.inject({ method: 'PATCH', url: path + '/settings', payload, headers: { authorization: 'Bearer ' + actor.token } })
+      const response = await app.inject({ method: 'POST', url: path + '/staff/commands', payload: { kind: 'updateSettings', ...payload }, headers: { authorization: 'Bearer ' + actor.token } })
       assert.equal(response.statusCode, expected, response.body)
       assert.equal(pool.attempts, 2)
     } finally { pool.fault = undefined }

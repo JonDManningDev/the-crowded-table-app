@@ -75,6 +75,16 @@ export const communityRoutes: FastifyPluginAsyncTypebox<{ service: ProtectedComm
           return service.restoreCommunity(context, tenantId)
         case 'listEntryRequests':
           return service.pendingRequests(context, { tenantId }, { after: command.after })
+        case 'reviewAccount': {
+          try {
+            const reviewed = await service.reviewAccount(context, { tenantId, target: command.target })
+            if (reviewed.status !== undefined) throw new ApplicationError(reviewed.status, 'unavailable')
+            return reviewed.row
+          } catch (error) {
+            if (error instanceof IneligibleActorError) throw new ApplicationError(403, 'unavailable')
+            throw error
+          }
+        }
         case 'listStaffCandidates':
           return service.staffCandidates(context, { tenantId }, { after: command.after })
         case 'listStaff':
@@ -87,18 +97,37 @@ export const communityRoutes: FastifyPluginAsyncTypebox<{ service: ProtectedComm
           return service.readParticipantPermissions(context, { tenantId, userId: command.userId })
         case 'updateParticipantPermissions':
           return service.saveParticipantPermissions(context, { tenantId, userId: command.userId }, { can_post_public_events: command.can_post_public_events })
-        case 'reviewAccount': {
-          try {
-            const reviewed = await service.reviewAccount(context, { tenantId, target: command.target })
-            if (reviewed.status !== undefined) throw new ApplicationError(reviewed.status, 'unavailable')
-            return reviewed.row
-          } catch (error) {
-            if (error instanceof IneligibleActorError) throw new ApplicationError(403, 'unavailable')
-            throw error
-          }
+        case 'listAccounts':
+          return service.ownerAccounts(context, { tenantId }, { cursor: command.cursor, limit: command.limit })
+        case 'updateDetails': {
+          const { name, country_code, state_province, city, timezone } = command
+          return service.saveDetails(context, { tenantId }, {
+            ...(name !== undefined && { name }),
+            ...(country_code !== undefined && { country_code }),
+            ...(state_province !== undefined && { state_province }),
+            ...(city !== undefined && { city }),
+            ...(timezone !== undefined && { timezone }),
+          })
+        }
+        case 'updateSettings': {
+          const { auto_approve_users, pause_community_events, allow_public_directory_visibility } = command
+          return service.saveSettings(context, { tenantId }, {
+            ...(auto_approve_users !== undefined && { auto_approve_users }),
+            ...(pause_community_events !== undefined && { pause_community_events }),
+            ...(allow_public_directory_visibility !== undefined && { allow_public_directory_visibility }),
+          })
+        }
+        case 'saveCopy':
+          return service.saveCopy(context, { tenantId, contentKey: command.contentKey }, { text_value: command.text_value })
+        case 'deleteCopy':
+          return service.deleteCopy(context, { tenantId, contentKey: command.contentKey })
+        case 'audit': {
+          const { target, category, eventId, cursor, limit } = command
+          return service.history(context, { tenantId }, { target, category, eventId, cursor, limit })
         }
       }
     })()
+    if (result === undefined) throw new Error('Missing staff command result')
     // The operation, not possibly overlapping result shapes, selects the success serializer.
     const serialized = reply.serializeInput(result, schemas.staffCommandResponses[command.kind] as unknown as Record<string, unknown>)
     return reply.serializer(() => serialized).send(result)
@@ -123,23 +152,14 @@ export const communityRoutes: FastifyPluginAsyncTypebox<{ service: ProtectedComm
 
   // Configuration and copy
   routes.get("/api/communities/:tenantId/details", { schema: schemas.readDetailsSchema }, request => service.readDetails(getAuthenticatedContext(request), request.params))
-  routes.patch("/api/communities/:tenantId/details", { schema: schemas.saveDetailsSchema }, request => service.saveDetails(getAuthenticatedContext(request), request.params, request.body))
   routes.get("/api/communities/:tenantId/settings", { schema: schemas.readSettingsSchema }, request => service.readSettings(getAuthenticatedContext(request), request.params))
-  routes.patch("/api/communities/:tenantId/settings", { schema: schemas.saveSettingsSchema }, request => service.saveSettings(getAuthenticatedContext(request), request.params, request.body))
   routes.get("/api/communities/:tenantId/copy", { schema: schemas.readCopySchema }, request => service.readCopy(getAuthenticatedContext(request), request.params))
-  routes.put("/api/communities/:tenantId/copy/:contentKey", { schema: schemas.saveCopySchema }, request => service.saveCopy(getAuthenticatedContext(request), request.params, request.body))
-  routes.delete("/api/communities/:tenantId/copy/:contentKey", { schema: schemas.deleteCopySchema }, request => service.deleteCopy(getAuthenticatedContext(request), request.params))
 
   // Directories and account facts
   routes.get("/api/communities/:tenantId/directory", { schema: schemas.memberDirectorySchema }, request => service.memberDirectory(getAuthenticatedContext(request), request.params, request.query))
-  routes.get("/api/communities/:tenantId/accounts", { schema: schemas.ownerAccountsSchema }, request => service.ownerAccounts(getAuthenticatedContext(request), request.params, request.query))
   routes.get("/api/communities/:tenantId/accounts/:userId", { schema: schemas.accountFactsSchema }, request => service.accountFacts(getAuthenticatedContext(request), request.params))
 
   // Self-service participant permissions
   routes.get("/api/communities/:tenantId/accounts/me/permissions", { schema: schemas.readOwnParticipantPermissionsSchema }, request => service.readOwnParticipantPermissions(getAuthenticatedContext(request), request.params))
 
-  // Audit history
-  routes.get("/api/communities/:tenantId/history", { schema: schemas.historySchema }, async request => {
-    return await service.history(getAuthenticatedContext(request), request.params, request.query)
-  })
 }

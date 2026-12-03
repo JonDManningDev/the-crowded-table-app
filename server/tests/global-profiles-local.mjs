@@ -86,7 +86,7 @@ try {
   const cmd=(actor,tenant,body,status=200)=>http(actor,'/api/communities/'+tenant+'/staff/commands','POST',body,status)
   const sharing=(actor,tenant,value)=>http(actor,'/api/communities/'+tenant+'/accounts/me/preferences','PATCH',{show_global_profile:value})
   for(const tenant of [first,second]) {
-    await http(owner,'/api/communities/'+tenant+'/settings','PATCH',{auto_approve_users:true})
+    await http(owner,'/api/communities/'+tenant+'/staff/commands','POST',{kind:'updateSettings',auto_approve_users:true})
     for(const actor of [viewer,target]) await http(actor, '/api/communities/'+ tenant + '/accounts/me/entry-request', 'POST', {profile:{displayName:'Community identity',bio:'Independent biography'}})
   }
   await sharing(target,second,true)
@@ -116,7 +116,7 @@ try {
   await http(target, '/api/communities/'+ second + '/accounts/me/deactivate', 'POST', undefined, 200);await inspect(viewer,target.id,404)
   await http(target, '/api/communities/'+ second + '/accounts/me/reactivate', 'POST', undefined, 200);await inspect(viewer,target.id,404)
   await sharing(target,second,true)
-  await http(owner,'/api/communities/'+second+'/settings','PATCH',{auto_approve_users:false})
+  await http(owner,'/api/communities/'+second+'/staff/commands','POST',{kind:'updateSettings',auto_approve_users:false})
   await http(pending, '/api/communities/'+ second + '/accounts/me/entry-request', 'POST', {profile:{displayName:'Pending',bio:null}})
   await inspect(pending,target.id,404)
   // Product profile/account audiences now belong to API predicates. Runtime

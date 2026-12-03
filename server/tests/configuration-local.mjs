@@ -73,7 +73,7 @@ try {
   const tenant=await community(owner), otherTenant=await community(outsider)
   const slug=(await admin.query('select slug from public.tenants where id=$1',[tenant])).rows[0].slug
   const path='/api/communities/'+tenant
-  const creation=(await http(owner,path+'/history','GET')).rows
+  const creation=(await http(owner,path+'/staff/commands','POST',{kind:'audit'})).rows
   assert.deepEqual(creation.map(row=>row.action).sort(),['community_approved','staff_created','tenant_settings.insert','tenants.insert'])
   assert.equal(new Set(creation.map(row=>row.operation_id)).size,1)
   assert.ok(creation.every(row=>row.created_by===owner.id&&row.reason===null))
@@ -86,9 +86,9 @@ try {
     await sql`update public.tenants set name='  Noncanonical  ' where id=${tenant}`.execute(tx)
   }),error=>error.code==='23514')
   const cmd=(actor,body,status=200)=>send(actor,path+'/staff/commands',body,status)
-  const details=(actor,body,status=200)=>http(actor,path+'/details',body?'PATCH':'GET',body,status)
-  const config=(actor,body,status=200)=>http(actor,path+'/settings',body?'PATCH':'GET',body,status)
-  const copy=(actor,key,text,status=200)=>http(actor,path+'/copy'+(key?'/'+encodeURIComponent(key):''),key?(text===undefined?'DELETE':'PUT'):'GET',text===undefined?undefined:{text_value:text},status)
+  const details=(actor,body,status=200)=>body ? http(actor,path+'/staff/commands','POST',{kind:'updateDetails',...body},status) : http(actor,path+'/details','GET',undefined,status)
+  const config=(actor,body,status=200)=>body ? http(actor,path+'/staff/commands','POST',{kind:'updateSettings',...body},status) : http(actor,path+'/settings','GET',undefined,status)
+  const copy=(actor,key,text,status=200)=>key ? http(actor,path+'/staff/commands','POST',text===undefined?{kind:'deleteCopy',contentKey:key}:{kind:'saveCopy',contentKey:key,text_value:text},status) : http(actor,path+'/copy','GET',undefined,status)
   const readConfiguration=(actor,status=200)=>Promise.all([details(actor,undefined,status),config(actor,undefined,status),copy(actor,undefined,undefined,status)])
   const landing=(actor=null,handle=slug,status=200)=>http(actor,'/api/public/communities/'+handle,'GET',undefined,status)
   const defaults=await config(owner)
@@ -98,12 +98,12 @@ try {
   // Retired settings are strict transport errors, including mixed patches. The
   // authenticated interface and persisted settings/history must remain unchanged.
   const settingsBefore=(await admin.query('select to_jsonb(s) as row from public.tenant_settings s where tenant_id=$1',[tenant])).rows
-  const historyBefore=await http(owner,path+'/history')
+  const historyBefore=await http(owner,path+'/staff/commands','POST',{kind:'audit'})
   for(const key of ['allow_public_chat_visibility','allow_public_activity_visibility']) {
     for(const patch of [{[key]:true},{auto_approve_users:true,pause_community_events:true,[key]:false}]) {
       await config(owner,patch,400)
       assert.deepEqual(await config(owner),defaults)
-      assert.deepEqual(await http(owner,path+'/history'),historyBefore)
+      assert.deepEqual(await http(owner,path+'/staff/commands','POST',{kind:'audit'}),historyBefore)
       assert.deepEqual((await admin.query('select to_jsonb(s) as row from public.tenant_settings s where tenant_id=$1',[tenant])).rows,settingsBefore)
     }
   }
@@ -177,7 +177,7 @@ try {
   assert.equal(initial.pause_community_events,false)
   for(const flag of ['auto_approve_users','pause_community_events','allow_public_directory_visibility']) {
     for(const actor of [member,editor,outsider]) await config(actor,{[flag]:true},403)
-    await http(settings,'/api/communities/'+otherTenant+'/settings','PATCH',{[flag]:true},403)
+    await http(settings,'/api/communities/'+otherTenant+'/staff/commands','POST',{kind:'updateSettings',[flag]:true},403)
     await config(settings,{[flag]:false})
     const result=await config(settings,{[flag]:true})
     assert.equal(result[flag],true);assert.equal(result.updated_by,settings.id)
@@ -195,7 +195,7 @@ try {
   }
   await copy(editor,'community.hero.heading','   ',400)
   await copy(editor,'unrecognized.slot','Invalid',400)
-  await http(editor,path+'/copy/community.hero.heading','PUT',{text_value:'text',created_by:owner.id},400)
+  await http(editor,path+'/staff/commands','POST',{kind:'saveCopy',contentKey:'community.hero.heading',text_value:'text',created_by:owner.id},400)
   const publicRow=await landing()
   assert.deepEqual(Object.keys(publicRow).sort(),['id','slug','name','country_code','state_province','city','timezone','auto_approve_users',
     'allow_public_directory_visibility','overrides'].sort())
@@ -224,14 +224,14 @@ try {
   assert.equal(audit.at(-1).action,'tenant_website_content_overrides.delete')
   assert.ok(!JSON.stringify(audit).includes('literal text'))
   // Authorized history preserves the automatic-event contract after API cutover.
-  const copyHistory=(await http(owner,path+'/history','GET')).rows.filter(row=>row.action.startsWith('tenant_website_content_overrides.'))
+  const copyHistory=(await http(owner,path+'/staff/commands','POST',{kind:'audit'})).rows.filter(row=>row.action.startsWith('tenant_website_content_overrides.'))
   assert.equal(copyHistory.length,8)
   for(const row of copyHistory) {
     assert.deepEqual(row.details,{});assert.deepEqual(row.categories,['community_configuration'])
     assert.equal(row.target_user_id,null);assert.equal(row.created_by,editor.id);assert.equal(row.reason,null)
     assert.ok(row.content_key&&row.operation_id)
   }
-  assert.deepEqual(await http(editor,path+'/history','GET'),{rows:[],next:null})
+  assert.deepEqual(await http(editor,path+'/staff/commands','POST',{kind:'audit'}),{rows:[],next:null})
   await assert.rejects(withEligibleActorTransaction(db, { actorId: owner.id, requestId: randomUUID() },async (tx, auditEvents)=>{
     await configurationDetails(tx,owner.id,tenant,{name:'Rollback'}, auditEvents)
     await configurationSettings(tx,owner.id,tenant,{pause_community_events:false}, auditEvents)

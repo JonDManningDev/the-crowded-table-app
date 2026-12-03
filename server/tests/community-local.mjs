@@ -280,7 +280,7 @@ try {
   }
   assert.equal((await review(owner, owner.id)).standing, 'approved')
   await cmd(owner,{kind:'grantStaffAssignment',target:member.id,permissions},400)
-  await send(owner,'/api/communities/'+tenant+'/settings',{auto_approve_users:true},200,'PATCH')
+  await send(owner,'/api/communities/'+tenant+'/staff/commands',{kind:'updateSettings',auto_approve_users:true},200,'POST')
   const applicant = await user()
   assert.equal((await send(applicant, '/api/communities/' + tenant + '/accounts/me/entry-request', join)).outcome,'approved')
 

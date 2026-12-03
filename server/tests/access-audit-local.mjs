@@ -90,7 +90,7 @@ try {
   const candidates=(await cmd(owner,{kind:'listStaffCandidates'})).rows
   assert.ok(candidates.length);assert.deepEqual(Object.keys(candidates[0]).sort(),['display_name','staff_role','staff_status','standing','tenant_id','user_id'])
   await http(owner,'/api/user-accounts/me/profile','PUT',{display_name:'Runtime fixture',bio:null})
-  await http(owner,path+'/copy/community.hero.heading','PUT',{text_value:'Runtime fixture'})
+  await http(owner,path+'/staff/commands','POST',{kind:'saveCopy',contentKey:'community.hero.heading',text_value:'Runtime fixture'})
   await http(owner,'/api/user-accounts/me/blocks/'+member.id,'PUT',{confirmed:true})
   const archiveRelations=['community_accounts','community_account_profiles','community_account_preferences',
     'community_account_permissions','tenant_settings','tenant_staff_assignments','tenant_website_content_overrides']

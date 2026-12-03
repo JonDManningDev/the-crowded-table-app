@@ -124,3 +124,41 @@ it('uses distinct record and page results for staff and participant permission o
   send.mockResolvedValueOnce(Response.json(participant))
   await expect(sendStaffCommand('viewer', 'tenant', { kind: 'readStaff', userId: 'member' })).rejects.toThrow('Invalid command response')
 })
+
+it('sends roster, configuration and audit commands and handles their distinct results', async () => {
+  const metadata = { created_at: '2026-12-03T00:00:00Z', updated_at: '2026-12-03T00:00:00Z', created_by: 'owner', updated_by: null }
+  const details = { id: 'tenant', slug: 'community', name: 'Community', country_code: 'GT', state_province: null,
+    city: null, timezone: 'UTC', operational_status: 'active', ...metadata } as const
+  const settings = { tenant_id: 'tenant', auto_approve_users: false, pause_community_events: false, allow_public_directory_visibility: true, ...metadata }
+  const copy = { rows: [{ tenant_id: 'tenant', content_key: 'community.hero.heading', text_value: 'Heading', ...metadata }] }
+  const roster = { rows: [{ tenant_id: 'tenant', user_id: 'member', standing: 'approved', first_approved_at: null,
+    has_disciplinary_restriction: false, ...metadata }], next: 'opaque' }
+  const audit = { rows: [{ id: 'event', tenant_id: 'tenant', action: 'tenants.update', target_user_id: null, content_key: null,
+    created_at: metadata.created_at, created_by: 'owner', operation_id: 'operation', reason: null, details: {}, categories: ['community_configuration'] }], next: null }
+  send.mockResolvedValueOnce(Response.json(roster))
+  expect(await sendStaffCommand('viewer', 'tenant/id', { kind: 'listAccounts', limit: '2', cursor: 'cursor' })).toEqual(roster)
+  send.mockResolvedValueOnce(Response.json(details))
+  expect((await sendStaffCommand('viewer', 'tenant/id', { kind: 'updateDetails', city: null })).city).toBeNull()
+  send.mockResolvedValueOnce(Response.json(settings))
+  expect((await sendStaffCommand('viewer', 'tenant/id', { kind: 'updateSettings', auto_approve_users: false })).auto_approve_users).toBe(false)
+  send.mockResolvedValueOnce(Response.json(copy))
+  expect(await sendStaffCommand('viewer', 'tenant/id', { kind: 'saveCopy', contentKey: 'community.hero.heading', text_value: 'Heading' })).toEqual(copy)
+  send.mockResolvedValueOnce(Response.json({ rows: [] }))
+  expect(await sendStaffCommand('viewer', 'tenant/id', { kind: 'deleteCopy', contentKey: 'community.hero.heading' })).toEqual({ rows: [] })
+  send.mockResolvedValueOnce(Response.json(audit))
+  expect(await sendStaffCommand('viewer', 'tenant/id', { kind: 'audit', target: 'member', category: 'community_configuration', eventId: 'event', cursor: 'cursor', limit: '2' })).toEqual(audit)
+  expect(send.mock.calls.map(([url, init]) => [url, init.method, init.headers.Authorization, JSON.parse(init.body)])).toEqual([
+    ['/api/communities/tenant%2Fid/staff/commands', 'POST', 'Bearer fixture', { kind: 'listAccounts', limit: '2', cursor: 'cursor' }],
+    ['/api/communities/tenant%2Fid/staff/commands', 'POST', 'Bearer fixture', { kind: 'updateDetails', city: null }],
+    ['/api/communities/tenant%2Fid/staff/commands', 'POST', 'Bearer fixture', { kind: 'updateSettings', auto_approve_users: false }],
+    ['/api/communities/tenant%2Fid/staff/commands', 'POST', 'Bearer fixture', { kind: 'saveCopy', contentKey: 'community.hero.heading', text_value: 'Heading' }],
+    ['/api/communities/tenant%2Fid/staff/commands', 'POST', 'Bearer fixture', { kind: 'deleteCopy', contentKey: 'community.hero.heading' }],
+    ['/api/communities/tenant%2Fid/staff/commands', 'POST', 'Bearer fixture', { kind: 'audit', target: 'member', category: 'community_configuration', eventId: 'event', cursor: 'cursor', limit: '2' }],
+  ])
+  send.mockResolvedValueOnce(Response.json(audit))
+  await expect(sendStaffCommand('viewer', 'tenant', { kind: 'listAccounts' })).rejects.toThrow('Invalid command response')
+  send.mockResolvedValueOnce(Response.json(roster))
+  await expect(sendStaffCommand('viewer', 'tenant', { kind: 'audit' })).rejects.toThrow('Invalid command response')
+  send.mockResolvedValueOnce(Response.json(roster))
+  await expect(sendStaffCommand('viewer', 'tenant', { kind: 'deleteCopy', contentKey: 'community.hero.heading' })).rejects.toThrow('Invalid command response')
+})

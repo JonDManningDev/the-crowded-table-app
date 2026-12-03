@@ -30,34 +30,6 @@
         404
       ],
       "method": "GET",
-      "path": "/api/communities/:tenantId/accounts",
-      "schemaRef": "GET /api/communities/:tenantId/accounts"
-    },
-    {
-      "authentication": "required-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403,
-        404
-      ],
-      "method": "HEAD",
-      "path": "/api/communities/:tenantId/accounts",
-      "schemaRef": "GET /api/communities/:tenantId/accounts"
-    },
-    {
-      "authentication": "required-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403,
-        404
-      ],
-      "method": "GET",
       "path": "/api/communities/:tenantId/accounts/:userId",
       "schemaRef": "GET /api/communities/:tenantId/accounts/:userId"
     },
@@ -311,34 +283,6 @@
         403,
         404
       ],
-      "method": "DELETE",
-      "path": "/api/communities/:tenantId/copy/:contentKey",
-      "schemaRef": "DELETE /api/communities/:tenantId/copy/:contentKey"
-    },
-    {
-      "authentication": "required-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403,
-        404
-      ],
-      "method": "PUT",
-      "path": "/api/communities/:tenantId/copy/:contentKey",
-      "schemaRef": "PUT /api/communities/:tenantId/copy/:contentKey"
-    },
-    {
-      "authentication": "required-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403,
-        404
-      ],
       "method": "GET",
       "path": "/api/communities/:tenantId/details",
       "schemaRef": "GET /api/communities/:tenantId/details"
@@ -356,20 +300,6 @@
       "method": "HEAD",
       "path": "/api/communities/:tenantId/details",
       "schemaRef": "GET /api/communities/:tenantId/details"
-    },
-    {
-      "authentication": "required-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403,
-        404
-      ],
-      "method": "PATCH",
-      "path": "/api/communities/:tenantId/details",
-      "schemaRef": "PATCH /api/communities/:tenantId/details"
     },
     {
       "authentication": "required-onRequest",
@@ -406,32 +336,6 @@
         200,
         400,
         401,
-        403
-      ],
-      "method": "GET",
-      "path": "/api/communities/:tenantId/history",
-      "schemaRef": "GET /api/communities/:tenantId/history"
-    },
-    {
-      "authentication": "required-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403
-      ],
-      "method": "HEAD",
-      "path": "/api/communities/:tenantId/history",
-      "schemaRef": "GET /api/communities/:tenantId/history"
-    },
-    {
-      "authentication": "required-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
         403,
         404
       ],
@@ -452,20 +356,6 @@
       "method": "HEAD",
       "path": "/api/communities/:tenantId/settings",
       "schemaRef": "GET /api/communities/:tenantId/settings"
-    },
-    {
-      "authentication": "required-onRequest",
-      "bodyLimit": 8192,
-      "declaredResponseStatuses": [
-        200,
-        400,
-        401,
-        403,
-        404
-      ],
-      "method": "PATCH",
-      "path": "/api/communities/:tenantId/settings",
-      "schemaRef": "PATCH /api/communities/:tenantId/settings"
     },
     {
       "authentication": "required-onRequest",
@@ -940,180 +830,6 @@
         }
       }
     },
-    "DELETE /api/communities/:tenantId/copy/:contentKey": {
-      "params": {
-        "additionalProperties": false,
-        "properties": {
-          "contentKey": {
-            "enum": [
-              "community.hero.eyebrow",
-              "community.hero.heading",
-              "community.hero.description",
-              "community.welcome.eyebrow",
-              "community.welcome.heading",
-              "community.welcome.body",
-              "community.welcome.emphasis"
-            ],
-            "type": "string"
-          },
-          "tenantId": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "tenantId",
-          "contentKey"
-        ],
-        "type": "object"
-      },
-      "querystring": {
-        "additionalProperties": false,
-        "properties": {},
-        "required": [],
-        "type": "object"
-      },
-      "response": {
-        "200": {
-          "additionalProperties": false,
-          "properties": {
-            "rows": {
-              "items": {
-                "additionalProperties": false,
-                "properties": {
-                  "content_key": {
-                    "enum": [
-                      "community.hero.eyebrow",
-                      "community.hero.heading",
-                      "community.hero.description",
-                      "community.welcome.eyebrow",
-                      "community.welcome.heading",
-                      "community.welcome.body",
-                      "community.welcome.emphasis"
-                    ],
-                    "type": "string"
-                  },
-                  "created_at": {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "created_by": {
-                    "anyOf": [
-                      {
-                        "format": "uuid",
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "tenant_id": {
-                    "format": "uuid",
-                    "type": "string"
-                  },
-                  "text_value": {
-                    "maxLength": 2000,
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "updated_at": {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "updated_by": {
-                    "anyOf": [
-                      {
-                        "format": "uuid",
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "tenant_id",
-                  "content_key",
-                  "text_value",
-                  "created_at",
-                  "updated_at",
-                  "created_by",
-                  "updated_by"
-                ],
-                "type": "object"
-              },
-              "type": "array"
-            }
-          },
-          "required": [
-            "rows"
-          ],
-          "type": "object"
-        },
-        "400": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "401": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "403": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "404": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        }
-      }
-    },
     "DELETE /api/user-accounts/me/blocks/:userId": {
       "params": {
         "additionalProperties": false,
@@ -1144,200 +860,6 @@
           },
           "required": [
             "blocked"
-          ],
-          "type": "object"
-        },
-        "400": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "401": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "403": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "404": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        }
-      }
-    },
-    "GET /api/communities/:tenantId/accounts": {
-      "params": {
-        "additionalProperties": false,
-        "properties": {
-          "tenantId": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "tenantId"
-        ],
-        "type": "object"
-      },
-      "querystring": {
-        "additionalProperties": false,
-        "properties": {
-          "cursor": {
-            "maxLength": 1024,
-            "minLength": 1,
-            "type": "string"
-          },
-          "limit": {
-            "pattern": "^(100|[1-9][0-9]?)$",
-            "type": "string"
-          }
-        },
-        "required": [],
-        "type": "object"
-      },
-      "response": {
-        "200": {
-          "additionalProperties": false,
-          "properties": {
-            "next": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "rows": {
-              "items": {
-                "additionalProperties": false,
-                "properties": {
-                  "created_at": {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "created_by": {
-                    "anyOf": [
-                      {
-                        "format": "uuid",
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "first_approved_at": {
-                    "anyOf": [
-                      {
-                        "format": "date-time",
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "has_disciplinary_restriction": {
-                    "type": "boolean"
-                  },
-                  "standing": {
-                    "enum": [
-                      "pending",
-                      "approved",
-                      "suspended",
-                      "inactive"
-                    ],
-                    "type": "string"
-                  },
-                  "tenant_id": {
-                    "format": "uuid",
-                    "type": "string"
-                  },
-                  "updated_at": {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "updated_by": {
-                    "anyOf": [
-                      {
-                        "format": "uuid",
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "user_id": {
-                    "format": "uuid",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "tenant_id",
-                  "user_id",
-                  "standing",
-                  "first_approved_at",
-                  "has_disciplinary_restriction",
-                  "created_at",
-                  "updated_at",
-                  "created_by",
-                  "updated_by"
-                ],
-                "type": "object"
-              },
-              "type": "array"
-            }
-          },
-          "required": [
-            "rows",
-            "next"
           ],
           "type": "object"
         },
@@ -2646,219 +2168,6 @@
           "type": "object"
         },
         "404": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        }
-      }
-    },
-    "GET /api/communities/:tenantId/history": {
-      "params": {
-        "additionalProperties": false,
-        "properties": {
-          "tenantId": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "tenantId"
-        ],
-        "type": "object"
-      },
-      "querystring": {
-        "additionalProperties": false,
-        "properties": {
-          "category": {
-            "enum": [
-              "community_account",
-              "staff_account",
-              "community_lifecycle",
-              "community_configuration"
-            ],
-            "type": "string"
-          },
-          "cursor": {
-            "maxLength": 1024,
-            "type": "string"
-          },
-          "eventId": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "limit": {
-            "pattern": "^([1-9]|[1-9][0-9]|100)$",
-            "type": "string"
-          },
-          "target": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "response": {
-        "200": {
-          "additionalProperties": false,
-          "properties": {
-            "next": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "rows": {
-              "items": {
-                "additionalProperties": false,
-                "properties": {
-                  "action": {
-                    "type": "string"
-                  },
-                  "categories": {
-                    "items": {
-                      "enum": [
-                        "community_account",
-                        "staff_account",
-                        "community_lifecycle",
-                        "community_configuration"
-                      ],
-                      "type": "string"
-                    },
-                    "type": "array"
-                  },
-                  "content_key": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "created_at": {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "created_by": {
-                    "anyOf": [
-                      {
-                        "format": "uuid",
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "details": {
-                    "additionalProperties": true,
-                    "properties": {},
-                    "type": "object"
-                  },
-                  "id": {
-                    "format": "uuid",
-                    "type": "string"
-                  },
-                  "operation_id": {
-                    "format": "uuid",
-                    "type": "string"
-                  },
-                  "reason": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "target_user_id": {
-                    "anyOf": [
-                      {
-                        "format": "uuid",
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "tenant_id": {
-                    "format": "uuid",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id",
-                  "tenant_id",
-                  "action",
-                  "target_user_id",
-                  "content_key",
-                  "created_at",
-                  "created_by",
-                  "operation_id",
-                  "reason",
-                  "details",
-                  "categories"
-                ],
-                "type": "object"
-              },
-              "type": "array"
-            }
-          },
-          "required": [
-            "rows",
-            "next"
-          ],
-          "type": "object"
-        },
-        "400": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "401": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "403": {
           "properties": {
             "code": {
               "type": "string"
@@ -4431,394 +3740,6 @@
         }
       }
     },
-    "PATCH /api/communities/:tenantId/details": {
-      "body": {
-        "additionalProperties": false,
-        "minProperties": 1,
-        "properties": {
-          "city": {
-            "anyOf": [
-              {
-                "maxLength": 120,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "country_code": {
-            "pattern": "^[A-Z]{2}$",
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 120,
-            "minLength": 1,
-            "type": "string"
-          },
-          "state_province": {
-            "anyOf": [
-              {
-                "maxLength": 120,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "timezone": {
-            "maxLength": 128,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [],
-        "type": "object"
-      },
-      "params": {
-        "additionalProperties": false,
-        "properties": {
-          "tenantId": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "tenantId"
-        ],
-        "type": "object"
-      },
-      "querystring": {
-        "additionalProperties": false,
-        "properties": {},
-        "required": [],
-        "type": "object"
-      },
-      "response": {
-        "200": {
-          "additionalProperties": false,
-          "properties": {
-            "city": {
-              "anyOf": [
-                {
-                  "maxLength": 120,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "country_code": {
-              "pattern": "^[A-Z]{2}$",
-              "type": "string"
-            },
-            "created_at": {
-              "format": "date-time",
-              "type": "string"
-            },
-            "created_by": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "id": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "name": {
-              "maxLength": 120,
-              "minLength": 1,
-              "type": "string"
-            },
-            "operational_status": {
-              "enum": [
-                "active",
-                "archived"
-              ],
-              "type": "string"
-            },
-            "slug": {
-              "maxLength": 63,
-              "minLength": 1,
-              "type": "string"
-            },
-            "state_province": {
-              "anyOf": [
-                {
-                  "maxLength": 120,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "timezone": {
-              "maxLength": 128,
-              "minLength": 1,
-              "type": "string"
-            },
-            "updated_at": {
-              "format": "date-time",
-              "type": "string"
-            },
-            "updated_by": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          "required": [
-            "id",
-            "slug",
-            "name",
-            "country_code",
-            "state_province",
-            "city",
-            "timezone",
-            "operational_status",
-            "created_at",
-            "updated_at",
-            "created_by",
-            "updated_by"
-          ],
-          "type": "object"
-        },
-        "400": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "401": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "403": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "404": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        }
-      }
-    },
-    "PATCH /api/communities/:tenantId/settings": {
-      "body": {
-        "additionalProperties": false,
-        "minProperties": 1,
-        "properties": {
-          "allow_public_directory_visibility": {
-            "type": "boolean"
-          },
-          "auto_approve_users": {
-            "type": "boolean"
-          },
-          "pause_community_events": {
-            "type": "boolean"
-          }
-        },
-        "required": [],
-        "type": "object"
-      },
-      "params": {
-        "additionalProperties": false,
-        "properties": {
-          "tenantId": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "tenantId"
-        ],
-        "type": "object"
-      },
-      "querystring": {
-        "additionalProperties": false,
-        "properties": {},
-        "required": [],
-        "type": "object"
-      },
-      "response": {
-        "200": {
-          "additionalProperties": false,
-          "properties": {
-            "allow_public_directory_visibility": {
-              "type": "boolean"
-            },
-            "auto_approve_users": {
-              "type": "boolean"
-            },
-            "created_at": {
-              "format": "date-time",
-              "type": "string"
-            },
-            "created_by": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "pause_community_events": {
-              "type": "boolean"
-            },
-            "tenant_id": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "updated_at": {
-              "format": "date-time",
-              "type": "string"
-            },
-            "updated_by": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          "required": [
-            "tenant_id",
-            "auto_approve_users",
-            "pause_community_events",
-            "allow_public_directory_visibility",
-            "created_at",
-            "updated_at",
-            "created_by",
-            "updated_by"
-          ],
-          "type": "object"
-        },
-        "400": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "401": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "403": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "404": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        }
-      }
-    },
     "POST /api/communities": {
       "body": {
         "additionalProperties": false,
@@ -5897,6 +4818,197 @@
               "can_post_public_events"
             ],
             "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "cursor": {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "const": "listAccounts",
+                "type": "string"
+              },
+              "limit": {
+                "pattern": "^(100|[1-9][0-9]?)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "minProperties": 2,
+            "properties": {
+              "city": {
+                "anyOf": [
+                  {
+                    "maxLength": 120,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "country_code": {
+                "pattern": "^[A-Z]{2}$",
+                "type": "string"
+              },
+              "kind": {
+                "const": "updateDetails",
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              "state_province": {
+                "anyOf": [
+                  {
+                    "maxLength": 120,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "timezone": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "minProperties": 2,
+            "properties": {
+              "allow_public_directory_visibility": {
+                "type": "boolean"
+              },
+              "auto_approve_users": {
+                "type": "boolean"
+              },
+              "kind": {
+                "const": "updateSettings",
+                "type": "string"
+              },
+              "pause_community_events": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "contentKey": {
+                "enum": [
+                  "community.hero.eyebrow",
+                  "community.hero.heading",
+                  "community.hero.description",
+                  "community.welcome.eyebrow",
+                  "community.welcome.heading",
+                  "community.welcome.body",
+                  "community.welcome.emphasis"
+                ],
+                "type": "string"
+              },
+              "kind": {
+                "const": "saveCopy",
+                "type": "string"
+              },
+              "text_value": {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "contentKey",
+              "text_value"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "contentKey": {
+                "enum": [
+                  "community.hero.eyebrow",
+                  "community.hero.heading",
+                  "community.hero.description",
+                  "community.welcome.eyebrow",
+                  "community.welcome.heading",
+                  "community.welcome.body",
+                  "community.welcome.emphasis"
+                ],
+                "type": "string"
+              },
+              "kind": {
+                "const": "deleteCopy",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "contentKey"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "category": {
+                "enum": [
+                  "community_account",
+                  "staff_account",
+                  "community_lifecycle",
+                  "community_configuration"
+                ],
+                "type": "string"
+              },
+              "cursor": {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              "eventId": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "kind": {
+                "const": "audit",
+                "type": "string"
+              },
+              "limit": {
+                "pattern": "^([1-9]|[1-9][0-9]|100)$",
+                "type": "string"
+              },
+              "target": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -6549,6 +5661,466 @@
                 "can_post_public_events"
               ],
               "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "next": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "rows": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "created_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "created_by": {
+                        "anyOf": [
+                          {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "first_approved_at": {
+                        "anyOf": [
+                          {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "has_disciplinary_restriction": {
+                        "type": "boolean"
+                      },
+                      "standing": {
+                        "enum": [
+                          "pending",
+                          "approved",
+                          "suspended",
+                          "inactive"
+                        ],
+                        "type": "string"
+                      },
+                      "tenant_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "updated_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "updated_by": {
+                        "anyOf": [
+                          {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "user_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "tenant_id",
+                      "user_id",
+                      "standing",
+                      "first_approved_at",
+                      "has_disciplinary_restriction",
+                      "created_at",
+                      "updated_at",
+                      "created_by",
+                      "updated_by"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "rows",
+                "next"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "city": {
+                  "anyOf": [
+                    {
+                      "maxLength": 120,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "country_code": {
+                  "pattern": "^[A-Z]{2}$",
+                  "type": "string"
+                },
+                "created_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "created_by": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 120,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "operational_status": {
+                  "enum": [
+                    "active",
+                    "archived"
+                  ],
+                  "type": "string"
+                },
+                "slug": {
+                  "maxLength": 63,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "state_province": {
+                  "anyOf": [
+                    {
+                      "maxLength": 120,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "timezone": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "updated_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "updated_by": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "slug",
+                "name",
+                "country_code",
+                "state_province",
+                "city",
+                "timezone",
+                "operational_status",
+                "created_at",
+                "updated_at",
+                "created_by",
+                "updated_by"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "allow_public_directory_visibility": {
+                  "type": "boolean"
+                },
+                "auto_approve_users": {
+                  "type": "boolean"
+                },
+                "created_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "created_by": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "pause_community_events": {
+                  "type": "boolean"
+                },
+                "tenant_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "updated_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "updated_by": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "tenant_id",
+                "auto_approve_users",
+                "pause_community_events",
+                "allow_public_directory_visibility",
+                "created_at",
+                "updated_at",
+                "created_by",
+                "updated_by"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "rows": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "content_key": {
+                        "enum": [
+                          "community.hero.eyebrow",
+                          "community.hero.heading",
+                          "community.hero.description",
+                          "community.welcome.eyebrow",
+                          "community.welcome.heading",
+                          "community.welcome.body",
+                          "community.welcome.emphasis"
+                        ],
+                        "type": "string"
+                      },
+                      "created_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "created_by": {
+                        "anyOf": [
+                          {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "tenant_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "text_value": {
+                        "maxLength": 2000,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "updated_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "updated_by": {
+                        "anyOf": [
+                          {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "tenant_id",
+                      "content_key",
+                      "text_value",
+                      "created_at",
+                      "updated_at",
+                      "created_by",
+                      "updated_by"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "rows"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "next": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "rows": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "action": {
+                        "type": "string"
+                      },
+                      "categories": {
+                        "items": {
+                          "enum": [
+                            "community_account",
+                            "staff_account",
+                            "community_lifecycle",
+                            "community_configuration"
+                          ],
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "content_key": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "created_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "created_by": {
+                        "anyOf": [
+                          {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "details": {
+                        "additionalProperties": true,
+                        "properties": {},
+                        "type": "object"
+                      },
+                      "id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "operation_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "reason": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "target_user_id": {
+                        "anyOf": [
+                          {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "tenant_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "tenant_id",
+                      "action",
+                      "target_user_id",
+                      "content_key",
+                      "created_at",
+                      "created_by",
+                      "operation_id",
+                      "reason",
+                      "details",
+                      "categories"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "rows",
+                "next"
+              ],
+              "type": "object"
             }
           ]
         },
@@ -6613,194 +6185,6 @@
           "type": "object"
         },
         "409": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        }
-      }
-    },
-    "PUT /api/communities/:tenantId/copy/:contentKey": {
-      "body": {
-        "additionalProperties": false,
-        "properties": {
-          "text_value": {
-            "maxLength": 2000,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "text_value"
-        ],
-        "type": "object"
-      },
-      "params": {
-        "additionalProperties": false,
-        "properties": {
-          "contentKey": {
-            "enum": [
-              "community.hero.eyebrow",
-              "community.hero.heading",
-              "community.hero.description",
-              "community.welcome.eyebrow",
-              "community.welcome.heading",
-              "community.welcome.body",
-              "community.welcome.emphasis"
-            ],
-            "type": "string"
-          },
-          "tenantId": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "tenantId",
-          "contentKey"
-        ],
-        "type": "object"
-      },
-      "querystring": {
-        "additionalProperties": false,
-        "properties": {},
-        "required": [],
-        "type": "object"
-      },
-      "response": {
-        "200": {
-          "additionalProperties": false,
-          "properties": {
-            "rows": {
-              "items": {
-                "additionalProperties": false,
-                "properties": {
-                  "content_key": {
-                    "enum": [
-                      "community.hero.eyebrow",
-                      "community.hero.heading",
-                      "community.hero.description",
-                      "community.welcome.eyebrow",
-                      "community.welcome.heading",
-                      "community.welcome.body",
-                      "community.welcome.emphasis"
-                    ],
-                    "type": "string"
-                  },
-                  "created_at": {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "created_by": {
-                    "anyOf": [
-                      {
-                        "format": "uuid",
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "tenant_id": {
-                    "format": "uuid",
-                    "type": "string"
-                  },
-                  "text_value": {
-                    "maxLength": 2000,
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "updated_at": {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "updated_by": {
-                    "anyOf": [
-                      {
-                        "format": "uuid",
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "tenant_id",
-                  "content_key",
-                  "text_value",
-                  "created_at",
-                  "updated_at",
-                  "created_by",
-                  "updated_by"
-                ],
-                "type": "object"
-              },
-              "type": "array"
-            }
-          },
-          "required": [
-            "rows"
-          ],
-          "type": "object"
-        },
-        "400": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "401": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "403": {
-          "properties": {
-            "code": {
-              "type": "string"
-            },
-            "requestId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "requestId"
-          ],
-          "type": "object"
-        },
-        "404": {
           "properties": {
             "code": {
               "type": "string"

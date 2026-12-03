@@ -115,7 +115,7 @@ test('real local operations retry with fresh authorization and one committed out
     const tenant = created.tenantId, path = '/api/communities/' + tenant
     tenants.push(tenant)
     const command = (actor, input) => request(controlApp, actor, path + '/staff/commands', input)
-    const settings = input => request(controlApp, owner, path + '/settings', input, 200, input ? 'PATCH' : 'GET')
+    const settings = input => input ? command(owner, { kind: 'updateSettings', ...input }) : request(controlApp, owner, path + '/settings')
     const join = { profile: { displayName: 'Retry member', bio: null } }
     await settings({ auto_approve_users: true, allow_public_directory_visibility: true })
     await request(controlApp, manager, path + '/accounts/me/entry-request', join)
@@ -174,7 +174,7 @@ test('real local operations retry with fresh authorization and one committed out
         if (operation === 'copy') assert.deepEqual(read.value, { rows: [] })
         else assert.equal(read.value.id ?? read.value.tenant_id, tenant)
       }
-      const write = await faulted(owner, path + '/details', { city: 'Submission-count fixture' }, noFault, 200, 'PATCH')
+      const write = await faulted(owner, path + '/staff/commands', { kind: 'updateDetails', city: 'Submission-count fixture' }, noFault, 200, 'POST')
       assert.equal(write.value.city, 'Submission-count fixture')
       assert.equal(write.value.updated_by, owner.id)
       assert.equal(write.queries.length, 8)
@@ -203,10 +203,10 @@ test('real local operations retry with fresh authorization and one committed out
 
     await t.test('history uses four submissions and validates cursors before selecting the page', async () => {
       const noFault = { match: /never/, codes: [] }
-      const read = await faulted(owner, path + '/history', undefined, noFault, 200, 'GET')
+      const read = await faulted(owner, path + '/staff/commands', { kind: 'audit' }, noFault, 200, 'POST')
       assert.ok(read.value.rows.length > 0)
       assert.equal(read.queries.length, 4)
-      const invalid = await faulted(owner, path + '/history?cursor=garbage', undefined, noFault, 400, 'GET')
+      const invalid = await faulted(owner, path + '/staff/commands', { kind: 'audit', cursor: 'garbage' }, noFault, 400, 'POST')
       assert.equal(invalid.value.code, 'invalid_cursor')
       assert.equal(invalid.queries.length, 3)
     })
@@ -289,17 +289,17 @@ test('real local operations retry with fresh authorization and one committed out
     })
 
     await t.test('a confirmed failure at commit retries and commits one configuration event', async () => {
-      const result = await faulted(owner, path + '/settings', { pause_community_events: true },
-        { match: /^commit$/, codes: ['40001'] }, 200, 'PATCH')
+      const result = await faulted(owner, path + '/staff/commands', { kind: 'updateSettings', pause_community_events: true },
+        { match: /^commit$/, codes: ['40001'] }, 200, 'POST')
       assert.equal(result.attempts, 2)
       assert.equal(result.value.pause_community_events, true)
       assert.equal((await events(result.operation)).length, 1)
     })
 
     await t.test('permission revocation after rollback denies the fresh attempt and leaves no failed event', async () => {
-      const result = await faulted(manager, path + '/settings', { pause_community_events: false },
+      const result = await faulted(manager, path + '/staff/commands', { kind: 'updateSettings', pause_community_events: false },
         { match: /update "public"\."tenant_settings"/, codes: ['40001'], afterRollback: () =>
-          command(owner, { kind: 'updateStaffPermissions', target: manager.id, permissions: { can_manage_settings: false } }) }, 403, 'PATCH')
+          command(owner, { kind: 'updateStaffPermissions', target: manager.id, permissions: { can_manage_settings: false } }) }, 403, 'POST')
       assert.equal(result.attempts, 2)
       assert.equal(result.value.code, 'forbidden')
       assert.equal((await settings()).pause_community_events, true)
@@ -324,10 +324,10 @@ test('real local operations retry with fresh authorization and one committed out
     await t.test('an Auth ban after rollback excludes scoped configuration work on retry', async () => {
       const before = await settings()
       try {
-        const result = await faulted(owner, path + '/settings', { pause_community_events: !before.pause_community_events },
+        const result = await faulted(owner, path + '/staff/commands', { kind: 'updateSettings', pause_community_events: !before.pause_community_events },
           { match: /update "public"\."tenant_settings"/, codes: ['40P01'], afterRollback: async () => {
             assert.ifError((await authAdmin.updateUserById(owner.id, { ban_duration: '24h' })).error)
-          } }, 403, 'PATCH')
+          } }, 403, 'POST')
         assert.equal(result.attempts, 2)
         assert.equal(result.value.code, 'ineligible')
         const contexts = result.queries.filter(query => query.text.includes('begin_actor_context'))
@@ -387,8 +387,8 @@ test('real local operations retry with fresh authorization and one committed out
 
     await t.test('three failures exhaust unchanged HTTP errors and roll back all configuration events', async () => {
       for (const code of ['40001', '40P01']) {
-        const result = await faulted(owner, path + '/settings', { pause_community_events: false },
-          { match: /update "public"\."tenant_settings"/, codes: [code, code, code] }, 503, 'PATCH')
+        const result = await faulted(owner, path + '/staff/commands', { kind: 'updateSettings', pause_community_events: false },
+          { match: /update "public"\."tenant_settings"/, codes: [code, code, code] }, 503, 'POST')
         assert.equal(result.attempts, 3)
         assert.equal(result.value.code, 'unavailable')
         assert.equal(result.value.requestId, result.operation)
@@ -398,16 +398,16 @@ test('real local operations retry with fresh authorization and one committed out
     })
 
     await t.test('an arbitrary PostgreSQL error rolls back without retry', async () => {
-      const result = await faulted(owner, path + '/settings', { pause_community_events: false },
-        { match: /update "public"\."tenant_settings"/, codes: ['23505'] }, 503, 'PATCH')
+      const result = await faulted(owner, path + '/staff/commands', { kind: 'updateSettings', pause_community_events: false },
+        { match: /update "public"\."tenant_settings"/, codes: ['23505'] }, 503, 'POST')
       assert.equal(result.attempts, 1)
       assert.deepEqual(await events(result.operation), [])
       assert.equal((await settings()).pause_community_events, true)
     })
 
     await t.test('a lost commit acknowledgement is not replayed and an explicit repeated save stays a no-op', async () => {
-      const result = await faulted(owner, path + '/settings', { pause_community_events: false },
-        { match: /never/, codes: [], loseCommitAcknowledgement: true }, 503, 'PATCH')
+      const result = await faulted(owner, path + '/staff/commands', { kind: 'updateSettings', pause_community_events: false },
+        { match: /never/, codes: [], loseCommitAcknowledgement: true }, 503, 'POST')
       assert.equal(result.attempts, 1)
       assert.equal((await settings()).pause_community_events, false)
       const committed = await events(result.operation)

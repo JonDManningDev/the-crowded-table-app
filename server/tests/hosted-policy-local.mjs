@@ -50,7 +50,7 @@ try {
   const review = await http(owner, path + '/staff/commands', 'POST', { kind: 'reviewAccount', target: member.id })
   await http(owner, path + '/staff/commands', 'POST', { kind: 'approveJoinRequest', requestId: joined.requestId, revision: review.revision })
   await http(owner, path + '/staff/commands', 'POST', { kind: 'grantStaffAssignment', target: member.id })
-  await http(owner, path + '/settings', 'PATCH', { allow_public_directory_visibility: true })
+  await http(owner, path +'/staff/commands','POST',{kind:'updateSettings', allow_public_directory_visibility: true })
   await focusedPolicyChecks({ db, endpoint: endpoint.href, owner, member, other, tenant: made.tenantId, slug, http, anonKey: local.ANON_KEY, projectUrl: local.API_URL, nextRootQuery: rootQueries.nextRootQuery })
 } finally {
   try {

@@ -70,7 +70,7 @@ try {
   const review=actor=>send(owner,'/api/communities/'+tenant + '/staff/commands', { kind: 'reviewAccount', target: actor.id })
   const join={ profile:{displayName:'  Initial curated  ',bio:'  Join bio  '}}
   await send(pending, '/api/communities/'+tenant + '/accounts/me/entry-request', join)
-  await send(owner,'/api/communities/'+tenant+'/settings',{auto_approve_users:true},200,'PATCH')
+  await send(owner,'/api/communities/'+tenant+'/staff/commands',{kind:'updateSettings',auto_approve_users:true},200,'POST')
   await send(member, '/api/communities/'+tenant + '/accounts/me/entry-request', join)
   await send(other, '/api/communities/'+tenant + '/accounts/me/entry-request', join)
   const initialOwner=await http(owner,'/api/communities/'+tenant+'/accounts/'+owner.id+'/profile')

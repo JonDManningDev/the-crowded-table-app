@@ -26,17 +26,11 @@ const operations = [
   {"group":4,"name":"readOwnPreferences","method":"GET","path":"/api/communities/:tenantId/accounts/me/preferences","params":true,"query":false,"body":false,"public":false},
   {"group":4,"name":"saveOwnPreferences","method":"PATCH","path":"/api/communities/:tenantId/accounts/me/preferences","params":true,"query":false,"body":true,"public":false},
   {"group":5,"name":"readDetails","method":"GET","path":"/api/communities/:tenantId/details","params":true,"query":false,"body":false,"public":false},
-  {"group":5,"name":"saveDetails","method":"PATCH","path":"/api/communities/:tenantId/details","params":true,"query":false,"body":true,"public":false},
   {"group":5,"name":"readSettings","method":"GET","path":"/api/communities/:tenantId/settings","params":true,"query":false,"body":false,"public":false},
-  {"group":5,"name":"saveSettings","method":"PATCH","path":"/api/communities/:tenantId/settings","params":true,"query":false,"body":true,"public":false},
   {"group":5,"name":"readCopy","method":"GET","path":"/api/communities/:tenantId/copy","params":true,"query":false,"body":false,"public":false},
-  {"group":5,"name":"saveCopy","method":"PUT","path":"/api/communities/:tenantId/copy/:contentKey","params":true,"query":false,"body":true,"public":false},
-  {"group":5,"name":"deleteCopy","method":"DELETE","path":"/api/communities/:tenantId/copy/:contentKey","params":true,"query":false,"body":false,"public":false},
   {"group":6,"name":"memberDirectory","method":"GET","path":"/api/communities/:tenantId/directory","params":true,"query":true,"body":false,"public":false},
-  {"group":6,"name":"ownerAccounts","method":"GET","path":"/api/communities/:tenantId/accounts","params":true,"query":true,"body":false,"public":false},
   {"group":6,"name":"accountFacts","method":"GET","path":"/api/communities/:tenantId/accounts/:userId","params":true,"query":false,"body":false,"public":false},
   {"group":7,"name":"readOwnParticipantPermissions","method":"GET","path":"/api/communities/:tenantId/accounts/me/permissions","params":true,"query":false,"body":false,"public":false},
-  {"group":8,"name":"history","method":"GET","path":"/api/communities/:tenantId/history","params":true,"query":true,"body":false,"public":false},
 ];const baseline = JSON.parse(readFileSync(new URL('./fixtures/http-contract.json', import.meta.url), 'utf8'))
 
 const profile = { displayName: 'Player', bio: 'b'.repeat(2000) }
@@ -103,7 +97,7 @@ function harness(t) {
   }]
   const publicOps = Object.fromEntries(operations.filter(operation => operation.public).map(operation => stub(operation.name)))
   const protectedNames = new Set([...operations.filter(operation => !operation.public).map(operation => operation.name),
-    ...commandCases.map(([name]) => name), 'reviewAccount', 'pendingRequests', 'staffCandidates', 'listStaff', 'readStaff', 'listParticipantPermissions', 'readParticipantPermissions', 'saveParticipantPermissions'])
+    ...commandCases.map(([name]) => name), 'reviewAccount', 'pendingRequests', 'staffCandidates', 'listStaff', 'readStaff', 'listParticipantPermissions', 'readParticipantPermissions', 'saveParticipantPermissions', 'ownerAccounts', 'saveDetails', 'saveSettings', 'saveCopy', 'deleteCopy', 'history'])
   const protectedOps = Object.fromEntries(Array.from(protectedNames, stub))
   const verify = async header => { verified.push(header); return header === authorization.authorization ? actorId : null }
   const app = Fastify({ bodyLimit: 8192, requestIdHeader: false, genReqId: () => randomUUID(),
@@ -164,10 +158,10 @@ function error(h, operation, response, status, code, head = false) {
 }
 
 test('community plugins register each migrated operation exactly once and dispatch only service inputs', async t => {
-  assert.equal(operations.length, 26)
+  assert.equal(operations.length, 20)
   assert.equal(operations.filter(operation => operation.public).length, 3)
-  assert.equal(operations.filter(operation => !operation.public).length, 23)
-  assert.equal(operations.filter(operation => operation.method === 'GET').length, 14)
+  assert.equal(operations.filter(operation => !operation.public).length, 17)
+  assert.equal(operations.filter(operation => operation.method === 'GET').length, 12)
   const h = harness(t)
   await h.app.ready()
   const expected = operations.flatMap(operation => [`${operation.method} ${operation.path}`,
@@ -244,13 +238,6 @@ test('service denials retain operation-specific eligibility, missing and unavail
     h.queue(creation.name, Object.assign(new Error('private constraint detail'), { code: '23505' }))
     error(h, creation, await h.app.inject(input(creation)), 409, 'handle_taken')
   }
-  const history = operations.find(operation => operation.name === 'history')
-  if (history) {
-    h.queue(history.name, { rows: [], next: null })
-    const received = await h.app.inject(input(history))
-    assert.equal(received.statusCode, 200)
-    assert.deepEqual(received.json(), { rows: [], next: null })
-  }
 })
 
 test('public and protected community scopes inherit identity correctly without leaking hooks into siblings', async t => {
@@ -324,10 +311,10 @@ test('exact community profile service returns only the blocked status when detai
   assert.deepEqual(blocked.json(), { status: 'blocked' })
 })
 
-test('directory and exact/owner facts retain ordered projections and bound parameters', async t => {
+test('directory and exact facts retain ordered projections and bound parameters', async t => {
   const h = createHttpHarness(t)
   const facts = ['tenant_id', 'user_id', 'standing', 'first_approved_at', 'has_disciplinary_restriction', 'created_at', 'updated_at', 'created_by', 'updated_by']
-  for (const name of ['memberDirectory', 'ownerAccounts', 'accountFacts']) {
+  for (const name of ['memberDirectory', 'accountFacts']) {
     const operation = operations.find(operation => operation.name === name), dto = response(operation).dto
     const queryStart = h.queries.length
     if (name === 'memberDirectory') h.eligible([{ rows: dto.rows }])
@@ -398,12 +385,8 @@ test('all paged/selective community operations forward validated nonempty query 
   }
 })
 
-test('history keeps open details and empty unauthorized pages; own requests keep null distinct from missing', async t => {
-  const h = harness(t), history = operations.find(operation => operation.name === 'history')
-  const dto = response(history).dto
-  dto.rows[0].details = { future: [{ subject: 'kept', count: 1 }], flag: true, 'line\nbreak': null }
-  h.queue(history.name, result(history, dto))
-  assert.deepEqual((await h.app.inject(input(history))).json(), dto)
+test('audit keeps empty unauthorized pages; own requests keep null distinct from missing', async t => {
+  const h = harness(t)
   const own = operations.find(operation => operation.name === 'readOwnCommunityEntryRequest')
   h.queue(own.name, { request: null })
   const ownResponse = await h.app.inject(input(own))
@@ -411,7 +394,7 @@ test('history keeps open details and empty unauthorized pages; own requests keep
   assert.deepEqual(ownResponse.json(), { request: null })
   const actual = createHttpHarness(t)
   actual.eligible([])
-  const empty = await actual.app.inject(input(history))
+  const empty = await actual.app.inject({ method: 'POST', url: `/api/communities/${tenantId}/staff/commands`, headers: authorization, payload: { kind: 'audit' } })
   assert.equal(empty.statusCode, 200)
   assert.deepEqual(empty.json(), { rows: [], next: null })
   assert.equal(actual.queries.length, 2)
@@ -481,15 +464,15 @@ test('nullable scalars preserve valid values and reject malformed service output
     h.queue(facts.name, { ...dto, ...invalid })
     error(h, facts, await h.app.inject(input(facts)), 503, 'unavailable')
   }
-  const details = operations.find(operation => operation.name === 'saveDetails')
-  const request = { ...input(details), payload: { city: 'c'.repeat(120), state_province: null } }
-  const saved = { ...response(details).dto, ...request.payload }
-  h.queue(details.name, saved)
+  const details = operations.find(operation => operation.name === 'approveJoinCommunityRequest')
+  const request = { ...input(details), payload: { kind: 'updateDetails', city: 'c'.repeat(120), state_province: null } }
+  const saved = { ...response(operations.find(operation => operation.name === 'readDetails')).dto, city: request.payload.city, state_province: null }
+  h.queue('saveDetails', saved)
   const received = await h.app.inject(request)
   assert.equal(received.statusCode, 200)
   assert.deepEqual(received.json(), saved)
-  error(h, details, await h.app.inject({ ...request, payload: { city: 'c'.repeat(121) } }), 400, 'invalid_request')
-  h.queue(details.name, { ...saved, city: 'c'.repeat(121) })
+  error(h, details, await h.app.inject({ ...request, payload: { kind: 'updateDetails', city: 'c'.repeat(121) } }), 400, 'invalid_request')
+  h.queue('saveDetails', { ...saved, city: 'c'.repeat(121) })
   error(h, details, await h.app.inject(request), 503, 'unavailable')
 })
 
@@ -670,4 +653,116 @@ test('own participant permissions uses verified actor context and rejects additi
   assert.deepEqual(received.json(), row)
   assert.deepEqual(JSON.parse(JSON.stringify(h.calls.at(-1).args)), [{ actorId, requestId: h.requests.at(-1).id }, { tenantId }])
   assert.equal((await h.app.inject({ ...request, url: request.url + '?userId=' + targetId })).statusCode, 400)
+})
+
+test('retired configuration, roster and history routes are not registered', async t => {
+  const h = harness(t), path = `/api/communities/${tenantId}`
+  for (const [method, suffix] of [['GET', '/accounts'], ['HEAD', '/accounts'], ['PATCH', '/details'],
+    ['PATCH', '/settings'], ['PUT', '/copy/community.hero.heading'], ['DELETE', '/copy/community.hero.heading'],
+    ['GET', '/history'], ['HEAD', '/history']]) {
+    assert.equal((await h.app.inject({ method, url: path + suffix, headers: authorization })).statusCode, 404)
+  }
+  assert.equal(h.calls.length, 0)
+})
+
+test('owner roster uses the staff command and preserves the paginated account projection', async t => {
+  const h = harness(t)
+  const request = { method: 'POST', url: `/api/communities/${tenantId}/staff/commands`, headers: authorization,
+    payload: { kind: 'listAccounts', cursor: 'opaque-cursor', limit: '2' } }
+  const account = { tenant_id: tenantId, user_id: targetId, standing: 'approved',
+    first_approved_at: null, has_disciplinary_restriction: false, created_at: '2026-11-04T00:00:00.000Z',
+    updated_at: '2026-11-04T00:00:00.000Z', created_by: actorId, updated_by: null }
+  for (const page of [{ rows: [account], next: 'next-cursor' }, { rows: [], next: null }]) {
+    h.queue('ownerAccounts', { ...page, outcome: 'omit', tenantId, rows: page.rows.map(row => ({ ...row, internal_secret: 'omit' })) })
+    const received = await h.app.inject(request)
+    assert.equal(received.statusCode, 200)
+    assert.deepEqual(received.json(), page)
+    assert.deepEqual(h.calls.at(-1).args.slice(1), [{ tenantId }, { cursor: 'opaque-cursor', limit: '2' }])
+  }
+  for (const invalid of [{ limit: '0' }, { limit: '101' }, { limit: 2 }, { cursor: '' }, { cursor: 'x'.repeat(1025) }, { after: targetId }]) {
+    assert.equal((await h.app.inject({ ...request, payload: { ...request.payload, ...invalid } })).statusCode, 400)
+  }
+  const actual = createHttpHarness(t)
+  actual.eligible([account])
+  const received = await actual.app.inject({ ...request, payload: { kind: 'listAccounts' } })
+  assert.deepEqual(received.json(), { rows: [account], next: null })
+  assert.equal(actual.queries.length, 2)
+  for (const parameter of [actorId, tenantId, 51]) assert.ok(actual.queries.at(-1).parameters.includes(parameter))
+})
+
+test('details and settings staff edits require a real field and return their respective metadata records', async t => {
+  const h = harness(t)
+  const request = { method: 'POST', url: `/api/communities/${tenantId}/staff/commands`, headers: authorization }
+  for (const [kind, operationName, edits, invalid] of [
+    ['updateDetails', 'saveDetails', { city: 'c'.repeat(120), state_province: null }, { city: 'c'.repeat(121) }],
+    ['updateSettings', 'saveSettings', { pause_community_events: false }, { pause_community_events: 'false' }],
+  ]) {
+    const ordinaryRead = operations.find(operation => operation.name === operationName.replace('save', 'read'))
+    const dto = { ...response(ordinaryRead).dto, ...edits }
+    h.queue(operationName, { ...dto, outcome: 'omit', tenantId, internal_secret: 'omit' })
+    const received = await h.app.inject({ ...request, payload: { kind, ...edits } })
+    assert.equal(received.statusCode, 200)
+    assert.deepEqual(received.json(), dto)
+    assert.deepEqual(h.calls.at(-1).args.slice(1), [{ tenantId }, edits])
+    for (const payload of [{ kind }, { kind, ...invalid }, { kind, ...edits, unrelated: true }]) {
+      assert.equal((await h.app.inject({ ...request, payload })).statusCode, 400)
+    }
+  }
+})
+
+test('copy commands preserve copy-slot validation and exact copy collection results', async t => {
+  const h = harness(t)
+  const request = { method: 'POST', url: `/api/communities/${tenantId}/staff/commands`, headers: authorization }
+  const contentKey = 'community.hero.heading'
+  const dto = response(operations.find(operation => operation.name === 'readCopy')).dto
+  for (const [kind, fields, expected] of [['saveCopy', { text_value: 'Heading' }, dto], ['deleteCopy', {}, { rows: [] }]]) {
+    h.queue(kind, { ...expected, next: 'omit', rows: expected.rows.map(row => ({ ...row, internal_secret: 'omit' })) })
+    const received = await h.app.inject({ ...request, payload: { kind, contentKey, ...fields } })
+    assert.equal(received.statusCode, 200)
+    assert.deepEqual(received.json(), expected)
+    assert.deepEqual(h.calls.at(-1).args.slice(1), [{ tenantId, contentKey }, ...(kind === 'saveCopy' ? [fields] : [])])
+    assert.equal((await h.app.inject({ ...request, payload: { kind, contentKey: 'unknown', ...fields } })).statusCode, 400)
+  }
+  for (const payload of [{ kind: 'deleteCopy', contentKey, text_value: 'wrong' },
+    { kind: 'saveCopy', contentKey }, { kind: 'saveCopy', contentKey, text_value: 'x'.repeat(2001) }]) {
+    assert.equal((await h.app.inject({ ...request, payload })).statusCode, 400)
+  }
+})
+
+test('audit staff command preserves every optional filter and open audit details', async t => {
+  const h = harness(t)
+  const request = { method: 'POST', url: `/api/communities/${tenantId}/staff/commands`, headers: authorization }
+  const filters = { target: targetId, category: 'community_account', eventId: actorId, cursor: 'opaque-cursor', limit: '2' }
+  const dto = { rows: [{ id: targetId, tenant_id: tenantId, action: 'community_approved', target_user_id: null,
+    content_key: null, created_at: '2026-11-04T00:00:00.000Z', created_by: actorId, operation_id: actorId,
+    reason: null, details: { future: [{ subject: 'kept', count: 1 }], flag: true, 'line\nbreak': null }, categories: ['community_account'] }], next: 'opaque-next' }
+  for (const page of [dto, { rows: [], next: null }]) {
+    h.queue('history', { ...page, outcome: 'omit', tenantId, rows: page.rows.map(row => ({ ...row, internal_secret: 'omit' })) })
+    const received = await h.app.inject({ ...request, payload: { kind: 'audit', ...filters } })
+    assert.equal(received.statusCode, 200)
+    assert.deepEqual(received.json(), page)
+    assert.deepEqual(h.calls.at(-1).args.slice(1), [{ tenantId }, filters])
+  }
+  for (const invalid of [{ category: 'unknown' }, { eventId: 'not-uuid' }, { limit: 2 }, { cursor: 'x'.repeat(1025) }]) {
+    assert.equal((await h.app.inject({ ...request, payload: { kind: 'audit', ...filters, ...invalid } })).statusCode, 400)
+  }
+})
+
+test('configuration, roster and audit commands preserve protected denial envelopes and cache policy', async t => {
+  const h = harness(t)
+  const operation = operations.find(operation => operation.name === 'approveJoinCommunityRequest')
+  const request = input(operation)
+  for (const [name, payload, status, code] of [
+    ['ownerAccounts', { kind: 'listAccounts' }, 404, 'missing'],
+    ['saveDetails', { kind: 'updateDetails', name: 'Community' }, 403, 'forbidden'],
+    ['saveSettings', { kind: 'updateSettings', auto_approve_users: false }, 403, 'forbidden'],
+    ['saveCopy', { kind: 'saveCopy', contentKey: 'community.hero.heading', text_value: 'Heading' }, 403, 'forbidden'],
+    ['deleteCopy', { kind: 'deleteCopy', contentKey: 'community.hero.heading' }, 404, 'missing'],
+    ['history', { kind: 'audit', cursor: 'not-a-cursor' }, 400, 'invalid_cursor'],
+  ]) {
+    h.queue(name, new IneligibleActorError())
+    error(h, operation, await h.app.inject({ ...request, payload }), 403, 'ineligible')
+    h.queue(name, new ApplicationError(status, code))
+    error(h, operation, await h.app.inject({ ...request, payload }), status, code)
+  }
 })

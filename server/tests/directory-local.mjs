@@ -74,11 +74,11 @@ try {
   const path='/api/communities/'+tenant
   const cmd=(actor,body,status=200)=>http(actor,path+'/staff/commands','POST',body,status)
   const directory=(actor,query='',status=200)=>http(actor,path+'/directory'+query,'GET',undefined,status)
-  const accounts=(actor,query='',status=200)=>http(actor,path+'/accounts'+query,'GET',undefined,status)
+  const accounts=(actor,query='',status=200)=>cmd(actor,{kind:'listAccounts',...Object.fromEntries(new URLSearchParams(query))},status)
   const facts=(actor,target,status=200)=>http(actor,path+'/accounts/'+target,'GET',undefined,status)
   const landing=(status=200)=>http(null,'/api/public/communities/'+slug,'GET',undefined,status)
   const publicDirectory=(actor=null,query='',status=200,handle=slug)=>http(actor,'/api/public/communities/'+handle+'/directory'+query,'GET',undefined,status)
-  const config=(body)=>http(owner,path+'/settings','PATCH',body)
+  const config=(body)=>cmd(owner,{kind:'updateSettings',...body})
   const join={ profile:{displayName:'Same name',bio:'Private biography'}}
   await http(pending, path + '/accounts/me/entry-request', 'POST', join)
   await config({auto_approve_users:true})
@@ -125,10 +125,12 @@ try {
   await http(owner,'/api/communities/'+otherTenant+'/accounts/'+outsider.id,'GET',undefined,404)
   await http(owner,'/api/communities/'+otherTenant+'/directory','GET',undefined,404)
   const missingPath='/api/communities/'+randomUUID()
-  for(const endpoint of ['/directory','/accounts','/accounts/'+member.id]) {
+  for(const endpoint of ['/directory','/accounts/'+member.id]) {
     await http(null,path+endpoint,'GET',undefined,401)
     assert.equal((await http(owner,missingPath+endpoint,'GET',undefined,404)).code,'missing')
   }
+  await accounts(null,'',401)
+  assert.equal((await http(owner,missingPath+'/staff/commands','POST',{kind:'listAccounts'},404)).code,'missing')
   // The public directory flag is independent of authorized member reads and
   // retained event-creation/joining settings.
   await publicDirectory(null,'',404)
@@ -191,7 +193,7 @@ try {
   } finally {await admin.query('rollback')}
 
   // Empty and missing-profile directories do not confuse unavailable with empty.
-  await http(outsider,'/api/communities/'+otherTenant+'/settings','PATCH',{allow_public_directory_visibility:true})
+  await http(outsider,'/api/communities/'+otherTenant+'/staff/commands','POST',{kind:'updateSettings',allow_public_directory_visibility:true})
   await admin.query('delete from public.community_account_profiles where tenant_id=$1',[otherTenant])
   assert.deepEqual(await publicDirectory(null,'',200,otherSlug),{rows:[],next:null})
   const bulkTenant=await community(owner)
@@ -206,14 +208,15 @@ try {
     await admin.query("insert into public.community_account_profiles(tenant_id,user_id,display_name) select $1,id,'Duplicate name' from unnest($2::uuid[]) id",[bulkTenant,bulkUsers])
     await admin.query('commit')
   } catch(error) {await admin.query('rollback');throw error}
-  await http(owner,'/api/communities/'+bulkTenant+'/settings','PATCH',{allow_public_directory_visibility:true})
+  await http(owner,'/api/communities/'+bulkTenant+'/staff/commands','POST',{kind:'updateSettings',allow_public_directory_visibility:true})
   const bulkSlug=(await admin.query('select slug from public.tenants where id=$1',[bulkTenant])).rows[0].slug
-  for(const endpoint of ['/api/communities/'+bulkTenant+'/directory','/api/communities/'+bulkTenant+'/accounts','/api/public/communities/'+bulkSlug+'/directory']) {
+  for(const endpoint of ['/api/communities/'+bulkTenant+'/directory','/api/communities/'+bulkTenant+'/staff/commands','/api/public/communities/'+bulkSlug+'/directory']) {
     const actor=endpoint.startsWith('/api/public/')?null:owner
-    const first=await http(actor,endpoint), maximum=await http(actor,endpoint+'?limit=100')
+    const read=query=>endpoint.endsWith('/staff/commands')?http(actor,endpoint,'POST',{kind:'listAccounts',...Object.fromEntries(new URLSearchParams(query))}):http(actor,endpoint+query)
+    const first=await read(''), maximum=await read('?limit=100')
     assert.equal(first.rows.length,50);assert.ok(first.next)
     assert.equal(maximum.rows.length,100);assert.ok(maximum.next)
-    const rest=await http(actor,endpoint+'?limit=100&cursor='+maximum.next)
+    const rest=await read('?limit=100&cursor='+maximum.next)
     assert.equal(rest.rows.length,3);assert.equal(rest.next,null)
     if(actor) assert.equal(new Set([...maximum.rows,...rest.rows].map(row=>row.user_id??row.account.user_id)).size,103)
     else assert.equal([...maximum.rows,...rest.rows].filter(row=>row.display_name==='Duplicate name').length,102)
@@ -277,7 +280,7 @@ try {
   assert.equal((await directory(member,'?cursor=invalid',400)).code,'invalid_cursor')
   const finalMemberCursor=cursors.encode(['member-directory',member.id,tenant],expected.at(-1))
   assert.deepEqual(await directory(member,'?cursor='+finalMemberCursor),{rows:[],next:null})
-  await http(owner,path+'/copy/community.hero.heading','PUT',{text_value:'Published heading'})
+  await http(owner,path+'/staff/commands','POST',{kind:'saveCopy',contentKey:'community.hero.heading',text_value:'Published heading'})
   const publishedLanding=await landing()
   assert.deepEqual(publishedLanding.overrides,[{tenant_id:tenant,content_key:'community.hero.heading',text_value:'Published heading'}])
   await readDuringChange(

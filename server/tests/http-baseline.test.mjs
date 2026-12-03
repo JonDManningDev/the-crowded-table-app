@@ -29,16 +29,16 @@ function errorResponse(h, response, status, code, cache = 'private, no-store', h
   else assert.deepEqual(response.json(), { code, requestId })
 }
 
-test('registration contract: 38 operations, 22 automatic HEADs, complete schemas and effective limits', async t => {
+test('registration contract: 32 operations, 20 automatic HEADs, complete schemas and effective limits', async t => {
   const h = createHttpHarness(t)
   await h.app.ready()
   const actual = h.contract()
   assert.deepEqual(actual, baseline)
-  assert.equal(actual.routes.length, 60)
-  assert.equal(new Set(actual.routes.map(r => `${r.method} ${r.path}`)).size, 60)
+  assert.equal(actual.routes.length, 52)
+  assert.equal(new Set(actual.routes.map(r => `${r.method} ${r.path}`)).size, 52)
   assert.deepEqual(actual.routes.reduce((counts, r) => ({ ...counts, [r.method]: (counts[r.method] ?? 0) + 1 }), {}),
-    { GET: 22, HEAD: 22, POST: 5, PATCH: 4, PUT: 4, DELETE: 3 })
-  assert.equal(Object.keys(actual.schemas).length, 38)
+    { GET: 20, HEAD: 20, POST: 5, PATCH: 2, PUT: 3, DELETE: 2 })
+  assert.equal(Object.keys(actual.schemas).length, 32)
   assert.deepEqual(actual.root, { bodyLimit: 8192, requestIdHeader: false })
   assert.deepEqual(Object.entries(actual.schemas).filter(([, schema]) => schema === null).map(([key]) => key),
     ['GET /health/live', 'GET /health/ready'])
@@ -58,7 +58,7 @@ test('registration contract: 38 operations, 22 automatic HEADs, complete schemas
 test('every protected operation and generated HEAD rejects absent/invalid identity before database execution', async t => {
   const h = createHttpHarness(t)
   const protectedRoutes = baseline.routes.filter(r => r.authentication === 'required-onRequest')
-  assert.equal(protectedRoutes.length, 50)
+  assert.equal(protectedRoutes.length, 42)
   for (const route of protectedRoutes) {
     for (const token of [undefined, 'Bearer invalid']) {
       const before = h.verifications.length
@@ -297,14 +297,14 @@ test('own profile and request preserve null versus missing; review retains unava
 test('unauthorized history stays a successful empty page; authorized detail fields remain open', async t => {
   const h = createHttpHarness(t)
   h.eligible([])
-  const empty = await h.app.inject({ url: `${community}/history`, headers: authorization })
+  const empty = await h.app.inject({ method: 'POST', url: `${community}/staff/commands`, headers: authorization, payload: { kind: 'audit' } })
   assert.equal(empty.statusCode, 200)
   assert.deepEqual(empty.json(), { rows: [], next: null })
   const entry = { id: targetId, tenant_id: tenantId, action: 'community_approved', target_user_id: null,
     content_key: null, created_at: '2026-11-04T00:00:00.000000Z', created_by: actorId, operation_id: actorId,
     reason: null, details: { future_field: { retained: true } }, categories: ['community_account'] }
   h.eligible([{ ...entry, internal_secret: 'omit' }])
-  const response = await h.app.inject({ url: `${community}/history`, headers: authorization })
+  const response = await h.app.inject({ method: 'POST', url: `${community}/staff/commands`, headers: authorization, payload: { kind: 'audit' } })
   assert.equal(response.statusCode, 200)
   assert.deepEqual(response.json(), { rows: [entry], next: null })
 })
