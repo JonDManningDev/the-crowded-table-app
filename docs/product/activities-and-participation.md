@@ -1,0 +1,137 @@
+# Activities and participation
+
+This reference owns intended event/table admission, bookings, lifecycle and activity-specific access. These are accepted future requirements, not persistent implementation. Real activity admission, chat and History were deferred by the narrowed community-public-access checkpoint. See [current status](../status.md) for delivery evidence; the sample community and paid prototype are not product authority. Commercial gates, prices, offers and payments are deferred.
+
+Read [community requirements](communities.md) for standing, staff authority and lifecycle; [authorization](authorization.md) for shared privacy, identity, blocking and archive rules; [communication](communication-and-moderation.md) for chat and notices; [competition and matchmaking](competition-and-matchmaking.md) for competitive and casual matching behavior.
+
+## Activity scope and discovery
+
+An **event** is a gathering with zero or more **tables**, including gatherings without games. A table is an individual scheduled game session with fixed seat capacity. Event attendance capacity is independent of the sum of table capacities. A table may stand alone or belong to one event in the same community (recommended initial cardinality; no many-to-many requirement). Organizer/host relationships are separate from audit actors.
+
+- **Official** means community-sponsored; **unofficial** means hosted by a community member without official sponsorship. Attached tables derive sponsorship from their parent event; standalone tables have their own sponsorship. Host identity or staff status does not determine sponsorship. Use effective sponsorship consistently for management, discipline, moderation and discovery. Never store an independent override on an attached table or infer broader parent access from its classification. Future attach/detach/move/reclassification workflows must validate current and resulting authority and relationships; none is approved yet.
+- Public visibility and admission are independent. Official non-archived events/tables remain publicly visible (including to signed-out visitors and pending/inactive users) even when they do not admit non-members. Do not model an official activity as private.
+- **Community-public** is the good-standing community audience, not anonymous web access. New official activities default to community-public admission; deliberately choosing **open** admission permits verified signed-in non-members to participate without creating community accounts. Discipline, blocks, event approval, capacity and lifecycle still apply; a non-member cannot bypass a restriction. Unofficial community-public activities are visible only to good-standing community members under ordinary audience rules; opening unofficial activities is a later expansion.
+- Private unofficial activities have organizer/invitee/authorized participant and independent staff-oversight audiences. A link is not an audience grant. No tenant-wide public-activity/public-chat visibility settings remain.
+- Community Home showcases official activity content only, not member-created tables, with a dedicated official-events destination (list/calendar, month selection, details and capacity/queue registration). Meet & Play has Find a Table, Create a Table and Meet Someone New, gated to good standing. Table search by title/host/location, category, public/private location and beginner-friendly filters support discovery within the authorized audience. Include My Events, My Tables, upcoming participation and host controls. My Home may aggregate authorized RSVPs across communities without widening access. Planned global account History links to actual activity URLs, whose individual read/participation rules still apply; exact History audience and UI require design.
+- Event/table detail includes title/game, host presentation, date/start/end, seat availability or attendance capacity, description, category, experience/beginner-friendly information and safe location information. Example categories include Board Game, RPG, TCG, Social / Party, Classic Games and Other; experience labels can distinguish first-timers welcome, any experience and experienced players. Weekly schedules/home capacities are illustrative, not configured policy.
+
+Accepted public official-activity data includes a safe participant/queue/statistical projection for applicable current, past and cancelled activities, including non-member viewers. It excludes full profiles, private addresses, contact details and audits; exact guest/statistical fields need design. Do not expose raw registrations, guest lists or unrestricted account records. Ordinary bookers/attendees and authorized managers need relevant booking records, with roster/guest-label audience boundaries to finalize. A private invitation or event registration is not a general grant to child tables.
+
+## Admission, creation and management
+
+Use verified identity, an active community, applicable standing and current resource relationships. Approved community accounts may participate/book under ordinary rules. Suspended accounts retain good-standing reads and **private** activity creation/reservation; prevent new community-public creation/reservations without automatically cancelling existing public commitments. Pending/inactive accounts do not inherit ordinary community participation from an account row. Open official admission is the explicit non-member path, not a general section or chat grant. Guest attendance is independent of booking eligibility. [Community standing and discipline](communities.md) owns account transitions.
+
+| Operation | Authorized actor and limits |
+| --- | --- |
+| Create unofficial community-public event | Eligible community user with participant permission `can_post_public_events` (default false). `can_manage_community_permissions` controls that grant; private sharing needs no special posting grant. |
+| Create unofficial standalone table | Exact hosting/discovery authority remains open. Apply private/community-public eligibility and the creation pause where relevant. |
+| Add unofficial table to event | Event organizer only initially; moderation, private-view and ordinary staff status are insufficient. |
+| Create/modify/cancel/archive official activity | Effective staff with `can_manage_official_activities`; organizer status alone is insufficient. Attached official tables follow the same rule. Narrow automatic lifecycle cascades below do not grant general management. |
+| Manage unofficial own resource | Organizer/table manager under its own authority; exact delegation remains to design. |
+| Cancel/archive unofficial community-public activity | Organizer or effective same-community `can_manage_community_activities` staff. The staff flag grants no other data edits, creation, guest removal or seat decisions, and no general private-resource lifecycle writes. |
+| Review/approve/reject/notify reservation request; manage table guest policy | Authorized table manager (official management requires the official flag), not merely standing or oversight authority. |
+| Read private resources and invitations | Organizer/invitee/participant or authorized history viewer as applicable; effective same-community `can_see_private_events` staff may read private events, tables, invitations and ordinarily visible chats without participation. Oversight grants no address, posting, edit, delete, DM or participation authority. |
+
+`pause_community_events` (default false) prevents new non-staff community-public event/table creation, not existing participation or private creation. Effective staff are exempt only from the pause, not normal creation authorization. See [community requirements](communities.md) for settings/grant authorities and staff defaults.
+
+## Invitations and blocks
+
+The recipient-controlled community preference `allow_private_invitations` defaults true. False prevents new private invitations only; existing pending invitations and accepted participation remain unless changed by another applicable rule. Invitation expiry is independent of reservation status. Accepting an invitation does not bypass approval/capacity/admission.
+
+Apply the [shared block and interaction rules](authorization.md) to both directions of a personal block. Exclude the pair from direct-invitation selectors and deny sending independently. Private host/actual-participant blocks deny admission, even through third-party invitations, parent-event registration or direct links. Ordinary community membership and co-participation in unrelated gatherings are not barred.
+
+**Block confirmation, regular activities only:** show two sets of consequences in place, including dependent registration/seat/group effects:
+
+- Mandatory: for not-yet-started private events/tables hosted by either user, remove the other user's pending requests and confirmed participation and reject related pending invitations (including third-party-issued ones). No Keep option. Withdrawals release the attendee's linked not-yet-started seats, including non-private child tables; table-only withdrawal preserves the event registration/siblings. End removed participation's live access, retain independent history/management and recompute queues/capacity.
+- Optional: list relevant authorized participation/requests/invitations in not-yet-started non-private gatherings, with normal cancellation, rejection, withdrawal, decline or revocation actions. Choices start unselected; no authority beyond the normal item action. Unselected items remain.
+- Guests are independent attendees, not proxies for their sponsor. Preserve their records, seats, queue priority and group/booker links when withdrawing the sponsor; guest-only booking remains possible. A mixed new request containing an ineligible actual attendee cannot confirm in part; editing to an eligible guest-only group permits ordinary processing. No whole-resource cancellation, unrelated-attendee eviction or community removal follows a block.
+- An in-progress event/table and its existing commitments, invitations and ordinary authorized access stay unchanged by the block, including the prerequisites of an ongoing child-table participation. Completed/cancelled/archived history stays intact. New invitations/admission still follow current eligibility; do not reuse a new-admission check to deny ongoing access.
+
+Re-evaluate current hosting, authorization, relationships, lifecycle and start times at confirmation. Refresh the preview if the affected set materially changes or crosses the start boundary. Final confirmation commits the block and its mandatory/selected effects consistently; clients cannot omit mandatory changes. A retry neither repeats notices nor cancels later unrelated bookings. Cancelling/dismissing is inert. Unblocking never restores withdrawn bookings or rejected invitations. Co-host mapping and detailed concurrency remain design work. Competitive commitments follow their own rules, not these cascades.
+
+## Booking identity, guests and groups
+
+The booking account is the accountable sponsor; it need not attend or play. No guest login, global identity, independent chat/profile rights or reusable guest directory arises from sponsorship. Names are optional, presentation-only; each guest consumes one attendance place or seat on approval/confirmation. An approved community account can book guest-only parties; a sponsor alone consumes no capacity. Sponsor-attendance enforcement belongs outside initial app functionality.
+
+Accepted relational intent (physical schema otherwise awaits feature design):
+
+- One stable `event_registrations` record per attendee and one `table_participations` record per person per table. Track booker separately from attendee (for self-registration they match); null attending account represents a guest with optional name. Do not use the guest's name or booker as identity or deduplication key, and do not allow booking arbitrary other account holders. Existing same-community account references are tenant-scoped; the later open official admission path must support authenticated non-members without requiring a community-account row.
+- Event-table participation references that person's exact approved registration in the same event/tenant, with matching booker; derive occupant information from it rather than duplicating it. A registration can support multiple tables but only one seat per table. Standalone table participation has its own attendee/guest fields. Guest-only requests do not require or create an attending registration for the sponsor.
+- Enforce unique account-holder registration per event, unique registration per attached table and unique account-holder participation per standalone table; permit multiple guests under one booker. Rebook through the retained person's lifecycle row; retries reuse stable IDs instead of creating duplicates. For guest-only and open-admission requests define stable identity and deduplication before implementation.
+- Persist submitted group membership and revision, scoped to resource and booker. Groups are individual requests, not all of a sponsor's records. Event groups and table groups are separate. Supporting group/decision relations and their exact names are recommendations. A group itself consumes no capacity.
+- Event approval and table confirmation validate every requested person and full capacity, and accept the whole current group or none in a serialized transaction. Coordinate edits, withdrawals, manual decisions and automatic allocation; a stale revision/subset cannot approve only part of a group. Rejected/withdrawn requests are not promoted. Count approved attendee rows for event capacity, confirmed seat rows for table capacity; pending/rejected/cancelled rows consume none. Hold no payment or offer reservations.
+- An explicit per-attendee event-registration withdrawal releases that attendee's linked table seats atomically; explicit group cancellation affects selected registrations and their linked seats. Other people's records remain intact. This is different from cancelling the resource itself.
+
+### Guest settings
+
+Tables allow guests by default (`allow_guests = true`). Setting false blocks new guest bookings and rebookings, including a new seat for an existing guest event registration. Existing requested/waitlisted/confirmed guests and ordinary progression remain valid; changing the flag releases no seats.
+
+After disabling, show the authorized table manager current guest bookings (name or stable unnamed label, booker, status and relevant group context). Offer optional explicit selection for removal, initially none selected; keep-all/dismiss removes nothing; if none exist, say so. Keep equivalent removal controls available in ordinary management independent of the flag. Save the setting and remove selected guests as separate mutations, report each outcome, and refresh/revalidate selected IDs. Removal cancels only the selected table participation records, not their event registrations or other tables. Recompute capacity and revalidate pending groups normally. A failed removal, dismissal or saving the setting alone cancels nothing.
+
+## Allocation and seat request decisions
+
+Tables default to automatic confirmation (`manually_confirm_seats = false`); manual confirmation is also initial scope. A request is awaiting review/waiting or confirmed/rejected/cancelled as appropriate; exact event-registration states remain to finalize. Neither mode requires booker reconfirmation, offer/claim/expiry window, payment hold or countdown.
+
+| Action | Outcome |
+| --- | --- |
+| Automatic request, capacity or eligibility change | Process eligible, non-withdrawn whole groups in receipt order. Choose earliest group that fits, skipping oversized groups without resetting priority; recalculate after each atomic confirmation. New arrivals cannot bypass an earlier fitting group. |
+| Manual request | Queue for authorized manager discretion; available capacity alone does not confirm it. |
+| Approve | Confirm whole current group immediately, provided ordinary eligibility, linked event approval and capacity all hold. |
+| Reject | Remove the whole request from the active queue, retain decision history and promptly notify the booking account with trusted timestamp, rejecting actor and optional reason. Expose safe decision actor identity, not general staff profile/email access. No automatic promotion afterwards. |
+| Notify about an issue | Request stays queued; send scoped notice, no automatic DM, rejection or response deadline. |
+| Correct/add guest name or remove waiting-group member | Preserve queue position; removing everyone withdraws the request. |
+| Add a waiting-group member | Explain priority loss before saving; revalidate additions and reset queue timestamp for the enlarged group. |
+| Edit/retry/withdraw | Current group revision and eligibility must govern; keep edits atomic, recalculate occupancy and re-evaluate in applicable mode. |
+
+Use a trusted queue order with deterministic ties (server time plus stable request ID is recommended). Example: with three seats free and groups of four, two, one in that order, confirm two then one; four stays queued at its original priority. Do not maximize occupancy by bypassing an earlier fitting group.
+
+Before switching manual to automatic, show confirmation explaining queue processing in receipt order among eligible whole requests that fit, with skipped groups keeping priority. Continue changes the setting and processes that queue; Cancel or dismiss leaves it true and performs no processing. Preserve priority (including resets from earlier additions). Show server-confirmed setting/queue/seats, prevent duplicate submissions, retain inputs and reconcile after a lost response before retrying. A submitted change is not undone by closing the UI. Future optional seat offers require explicit design, including revalidation when groups change; no offer state exists initially.
+
+## Location and participant-only access
+
+Show public locations normally, and safe summary/general area for private locations (e.g. Private location · Tegucigalpa). Store precise address/directions separately; an attached table may inherit its event location unless explicitly overridden (recommended, no copy of private address).
+
+Exact private details require active confirmed registration/seat and ordinary resource, community and applicable parent authorization, or independent existing organizer/location-management authority for that location. Pending/waitlisted requests, nonattending bookers, historical records, chat rights and event/table management/private-view flags alone do not qualify. Cancellation immediately revokes participant-based address access even with unchanged booking rows. Preserve only an authenticated organizer's independently authorized location access after cancellation/archive, not an outside venue role or a blanket staff exception. No exact details in broad payloads, public links, notifications, logs, analytics or unauthorized joins/subscriptions. Previously seen details cannot be made unknown.
+
+Activity chat is resource-specific; admission to an official open activity includes its participant-scoped reads and ordinarily permitted sends, no unrelated chat. [Communication and moderation](communication-and-moderation.md) owns chat audience, cancellation/completion windows, history, moderation and notices. A separate event chat requires approved event registration, not a table seat, and grants no child-table chat access.
+
+## Cancellation, completion and archive
+
+Never hard-delete events/tables. Cancel and Archive are separate authorized detail actions and server transitions. A directly requested archive requires the resource already cancelled and either **zero per-person booking rows of any status at cancellation**, or 30 continuous cancelled days. Withdrawn/rejected records count. Capture the cancellation-time condition and trusted actor/time/reason; later row changes or retries do not restart the clock. Record archival separately, preserving cancellation history; no initial reopen/unarchive. Replacement gatherings need fresh bookings.
+
+- Event cancellation sets attached table statuses cancelled except already archived tables; event archival sets all attached tables archived. Apply the stored transitions together, not display-only inheritance, with each newly cancelled table's own booking snapshot and parent-action attribution. Preserve prior cancellation/archive metadata on already transitioned children. No independent child permissions required for the authorized parent action. An independent table action affects neither parent nor siblings; do not detach tables.
+- Preserve **every** registration/participation row, status and audit timestamp on resource cancellation/archive. Do not infer that each individual withdrew. Stop new participation, invitations/acceptance, approvals, allocation, mode switches triggering allocation and upcoming/suggested/reminder inclusion. Preserve organizer/booker relationships. Do not count preserved rows as no-shows.
+- Cancel makes affected chat read-only and revokes participant-based private-address access immediately. Normally completed chats permit sends for 24 hours under ordinary action rules; then read-only. Independent read/history access does not expire at that time. Trusted completion source/change semantics remain design work.
+- Trigger the [accepted cancellation notice policy](communication-and-moderation.md) from committed cancellation (including parent aggregation). No archive-only notice. Preserve retained links but reauthorize target reads.
+
+| Activity | Cancelled visibility and filters | Archived visibility and filters |
+| --- | --- | --- |
+| Official | Public non-archived detail/filter, independent of admission, with safe projection only | Authorized staff and historical participants/bookers; non-staff organizer identity alone is not enough |
+| Unofficial community-public | Good-standing community audience plus independent organizers/history viewers | Former organizers, historical participants/bookers and authorized staff |
+| Unofficial private | Organizer/invitee audience plus historical participants/bookers and authorized private oversight | Former organizers, historical participants/bookers, staff with private-view authority (or independent organizer/history relationship); invitation alone not enough |
+
+Any per-person registration/participation row status (including withdrawn, rejected, queued) supplies a historical relationship for that resource; guest history belongs to the booking account, never a guest login. Archived filtering is not staff-only. Event history does not authorize all child tables/chats. Authorized archived viewers retain resource-specific read-only chat indefinitely. Public visibility alone supplies no chat, exact private location, raw booking identity or archived browsing. Apply shared account/tenant archive rules separately; retained History is not a general community-account/content access path.
+
+## Community lifecycle consequences
+
+Use the standing/authority transitions in [communities](communities.md). Preview authorized affected items safely; Cancel/dismiss changes nothing; revalidate at submission and commit required resource effects with the account/community change. Reuse normal cancellation, seat/group recomputation, notices, history and address rules; no new general resource-management authority.
+
+| Transition | Future activity effects |
+| --- | --- |
+| Voluntary community departure | Confirm listing hosted/organized not-yet-started gatherings that will automatically cancel (narrow lifecycle exception includes official where applicable) and withdraw caller's own queued/confirmed bookings in other upcoming gatherings. Preserve guests, booker and group relationships; list guests and explain explicitly removing them before leaving if desired. Preserved bookings can become unavailable through resource cancellation. |
+| Disciplinary community removal | Withdraw target's own queued/confirmed upcoming bookings automatically, with trusted attribution/reason; release their linked seats, preserve other members and guests. Authorized disciplining staff may select specific target-sponsored guest bookings in the removal confirmation (not a general guest-management power). Automatically cancel only target-hosted/organized upcoming unofficial activities, including private ones via narrow trusted handling. Official activities are not listed/suggested for cancellation in this flow; they belong collectively to official-management staff. |
+| Suspension | Private creation/reservation/commitments remain eligible; no automatic cancellation of public commitments. Disciplining staff may select individual public hosted activities to cancel or target's public bookings to withdraw. Preserve independent guests and others. New public commitments denied; chat and staff eligibility separate. |
+| Owner archives community | Confirm consequences and cancel all not-yet-started events/tables including private and official using ordinary cascades, preserve already-archived children. |
+
+Departure/removal/archive exclude already-started gatherings from automatic cancellation/withdrawal and preserve completed attendance/history. Ordinary live member participation/chat/address access can end with loss of standing/active community despite stored ongoing bookings; further reservation handling belongs to authorized managers. Retain qualifying resource-specific history independently from the community-account archive fence. Restoration/reactivation/clearing restrictions never restore withdrawn bookings or reopen cancelled gatherings. Suspension's detailed ongoing cases/preview mechanics remain design work; do not treat it as removal.
+
+## Attendance and unresolved design
+
+Actual attendance is distinct from registration/seat confirmation. Relate attendance to per-person records, including unnamed guests; derive engagement/co-player counts from verified play, not bookings or no-shows. Deduplicate co-player pairs per community. Keep no-show records internal, no public person scores/follower rankings. Potential stats: attended events, hosted tables, games played, distinct people played with and competition history. Exact fields/audiences remain open.
+
+Resolve before dependent implementation:
+
+- Host/table-manager delegation, standalone table creation/discovery audience, host seat counting, helper inclusion in venue capacity, scheduling conflicts, cancellation/no-show cutoffs, attendance verifier and visible metrics.
+- Admission fields/editor/transition rules (including open official non-member identity and booking/guest policies), exact participant/guest roster and official statistical projections; detailed resource/history audiences.
+- Event registration state enum and capacity-queue mechanics not already settled by group rules; physical group/location/attendance structures and lifecycle metadata. Stable positive capacity, end after start and tenant/resource integrity are required. Do not select a new transport, schema or global hosting model here.
+- Co-host and casual-resource block mapping, admission/block coordination, suspension's ongoing cases, completion source/time and changes, address retention and production-related lifecycle policies. Global/community account and communication questions belong to their respective references.

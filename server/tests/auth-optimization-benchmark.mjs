@@ -12,7 +12,7 @@ import { localStack } from '../../supabase/tests/local-stack.mjs'
 
 // Opt-in local experiment, outside normal test runs. Snapshot a reviewed git
 // revision first; modes baseline/compare/full/cold never modify saved credentials
-// or source files. See docs/research/auth-transaction-optimization.md for scope.
+// or source files. See 776d015:docs/research/auth-transaction-optimization.md in Git history for scope.
 mkdirSync('server/test-results/auth-optimization',{recursive:true})
 if(process.argv[2]==='snapshot') {
   const label=process.argv[4]??'baseline'
