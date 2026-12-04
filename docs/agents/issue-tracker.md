@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-Issues and specs for this repo live in GitHub Issues at
+Approved delivery specs, tickets, dependencies and detailed delivery evidence for this repo live in GitHub Issues at
 https://github.com/JonDManningDev/the-crowded-table-app. Use the `gh` CLI.
 
 ## Repository and publication
@@ -8,11 +8,8 @@ https://github.com/JonDManningDev/the-crowded-table-app. Use the `gh` CLI.
 - Run commands from this clone. Before the first issue creation in a session,
   verify `gh repo view --json nameWithOwner` resolves to
   `JonDManningDev/the-crowded-table-app`.
-- Publish a spec or ticket by creating an issue in this repository. Fetch a
-  ticket by reading its issue body and comments.
-- Existing accepted requirements remain authoritative under `docs/README.md`.
-  Record accepted decisions and reconcile affected documentation according to
-  `AGENTS.md`; an issue does not silently supersede them.
+- Publish an approved spec or ticket after design reconciliation. Include scope, acceptance criteria, required checks, dependencies and out-of-scope boundaries. Fetch a ticket by reading its issue body and comments.
+- Existing accepted requirements remain authoritative under the [documentation index](../README.md). Follow the [delivery lifecycle](documentation.md#delivery-lifecycle); an issue does not silently supersede them.
 - Use `--body-file <path>` for multiline issue bodies and comments.
 
 ## Operations
@@ -23,8 +20,8 @@ https://github.com/JonDManningDev/the-crowded-table-app. Use the `gh` CLI.
 - Update: `gh issue edit <number> --body-file <path>`.
 - Comment: `gh issue comment <number> --body-file <path>`.
 - Label: `gh issue edit <number> --add-label <label>` or `--remove-label <label>`.
-  Use the role mapping in `triage-labels.md`.
-- Close: post the explanation with `gh issue comment`, then
+  Use the [role mapping](triage-labels.md).
+- Close: post the implementation and verification outcome, relevant revision, remaining work and limitations with `gh issue comment`, then
   `gh issue close <number>`.
 
 ## Parent issues and dependencies
