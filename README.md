@@ -44,9 +44,11 @@ Lastly, threaded throughout the app is the **Discussions** feature. This include
 
 ## Current Status
 
-**Last Updated**: December 3, 2026 at 1:50 PM
+**Last Updated**: December 4, 2026 at 11:30 AM
 
-Some mocked behavior from the original demo still exists. The current focus is polishing up the current code of the API layer and establishing related expectations and verification structures to improve agentic code quality going forward. This should reduce rework and simultaneously increase development speed. Following this QA and training pass, I will return to building out the remaining user_accounts screens and then proceed to the Events and Tables features, with their corresponding slices of the Communities feature.
+Some mocked behavior from the original demo still exists. The current focus is polishing up the current code of the API layer and establishing related expectations and verification structures to improve agentic code quality going forward. This should reduce rework and simultaneously increase development speed. In-repo documentation has already been overhauled with pruning, restructuring, and explicit documentation update workflows for agents to follow.
+
+Following this QA and training pass, I will return to building out the remaining user_accounts screens and then proceed to the Events and Tables features, with their corresponding slices of the Communities feature.
 
 ## Tech Stack
 
@@ -95,7 +97,7 @@ Some mocked behavior from the original demo still exists. The current focus is p
 - `client/`: the client workspace: React source, public assets, HTML, Vite/Vitest and frontend TypeScript configuration.
 - `server/`: the API workspace: Fastify routes/services/policies, generated public/private Kysely database types, startup configuration, setup scripts and integration tests.
 - `supabase/`: migrations, database configuration, preflight queries and access-verification tooling.
-- `docs/`: product decisions, architecture, implementation evidence and operational instructions.
+- `docs/`: product requirements, architecture and design conventions, operational guidance, architectural decisions, and current implementation status.
 
 The root package owns repository commands, common TypeScript/ESLint tooling and one `package-lock.json`. Workspace-scoped manifests declare application dependencies.
 
@@ -287,15 +289,18 @@ Run these commands from the repository root:
 | Command | Verification |
 | --- | --- |
 | `npm test` | Client tests, database-independent server HTTP/contract and shared infrastructure tests, and server coding standards tests. |
-| `npm run verify` | ESLint (including JavaScript undefined-variable checks), feature layout validation, all `npm test` suites, TypeScript checks and client production build. No Docker or Supabase credentials required. |
+| `npm run verify` | Documentation link and heading validation, ESLint, feature layout validation, all `npm test` suites, TypeScript checks and client production build. No Docker or Supabase credentials required. |
 | `npm run verify:local` | Real local Auth/API integration, authorization, concurrency, retry and audit checks, database type and catalog verification, local Data API and policy tests, pgTAP and SQL lint. |
 
 GitHub Actions runs `npm run verify` on branch pushes and pull requests. For full automated local verification, run both `npm run verify` and `npm run verify:local`; the latter does not include the former. Run `npm run verify:local` against an already configured local Supabase stack with current migrations and the existing `server/.env.local` runtime credential. The local suites manage their own test fixtures and API listeners. Neither command starts, resets, migrates or reconfigures the database. SQL lint checks both `public` and `app_private` and fails on warnings or errors.
 
 For focused verification:
 
+- `npm run verify:docs` — Documentation integrity checker tests and validation of local Markdown links and heading references.
 - `npm test -w client` — Client tests.
 - `npm run test:http -w server` — Database-independent HTTP, reviewed contract baseline, startup and shared infrastructure tests.
 - `npm run test:standards -w server` — Server coding and architectural standards tests.
 - `npm run test:local -w server` — Local API integration tests (requires the configured local stack).
 - `npm run verify:types` — Verify checked-in generated database types against the local schema. Use `npm run regen:types` after intentional schema changes.
+
+See the [verification guide](docs/operations/verification.md) for detailed verification procedures and requirements.
