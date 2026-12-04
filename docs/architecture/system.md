@@ -1,0 +1,30 @@
+﻿# System architecture
+
+This reference owns system and workspace boundaries. For endpoints, feature files and contracts, read [HTTP API](http-api.md). For data model and runtime database boundaries, read [Persistence](persistence.md); for actor authorization, query/policy ownership, transactions and semantic audit, read [Authorization and audit](authorization-and-audit.md). Product requirements and audiences are defined in the product references, not by the current set of routes.
+
+## System responsibilities
+
+Use one responsive React/TypeScript/Vite web application (React Compiler enabled) and one persistent Node/TypeScript Fastify application API backed by Supabase PostgreSQL. Supabase Auth owns identity credentials, session issuance/refresh, confirmation and recovery. The browser SDK remains responsible for Auth; persisted application data goes through typed application HTTP operations, not browser Data API, arbitrary RPCs or a generic database proxy.
+
+- **Browser:** feature-owned adapters send a bearer token, typed inputs and resource selectors, including revision/request identifiers where required. Render authorized projections, never claim authority through a role, account ID, preview state or submitted flag. See [Frontend](frontend.md).
+- **API:** verify identity, apply current product rules, return purpose-specific projections and coordinate authorized operations. Fastify was chosen over portable edge-oriented alternatives for its request/response schemas, encapsulated feature plugins and injection-test boundary.
+- **Database:** PostgreSQL is the migration-owned source of durable records and enforces atomic commit, constraints, referential integrity, trusted attribution and the retained storage protections. Use Kysely and pg: typed SQL makes joins, projections, mutation conditions and transaction boundaries visible without establishing a second ORM schema authority.
+- **Additional capabilities:** introduce Storage, Realtime, workers or third-party services only when a feature warrants them. Durable records remain authoritative; authorize object access, subscription scope and delivered payload separately, with revocation/expiry appropriate to the resource. Reliable external effects need committed work and retry/deduplication; do not perform external delivery inside a database transaction. Realtime delivery and Storage are not part of the implemented application-data API simply because Supabase offers them.
+
+The API supersedes the earlier browser Data REST API / Edge Function / transactional RPC division. Preserve accepted product field, row, context and enumeration rules and distinguish migrated application data from remaining direct surfaces. A client no longer calling a route or table does not prove that its external exposure is closed. Verify retained surfaces at their actual runtime and client roles before enabling dependent features. See [Authorization and audit](authorization-and-audit.md).
+
+An operation has one authoritative domain owner, even when it reads another domain's records. Distinguish global account identity, community relationship/standing, resource participation and deferred paid entitlements. The community is the tenant, not a physical venue or table; the selected tenant is a scope, never authority. See [product authorization](../product/authorization.md) for shared business rules.
+
+## Workspace ownership
+
+The repository contains sibling client and server npm workspaces with one root lockfile and root command orchestration. The client owns browser source, assets, browser configuration and its own HTTP paths, request/result types and validation/checks. The server owns Node configuration, runtime transport schemas, service contracts, generated database types and the API. Supabase migration and database tooling remain at repository level.
+
+Keep application code and HTTP definitions workspace-local. Small parallel definitions are intentional before MVP: independent inputs (including global and community profile inputs) can evolve, and tracing the client and server independently is easier than a shared application library. Verify agreement through actual HTTP and adapter tests. Do not import database types or server-only schema libraries into the browser. Reconsider shared application libraries closer to MVP, or a narrower shared contract only when a stable common product contract warrants it.
+
+Inspect source, package manifests, configuration and the existing root scripts for exact paths, versions, environment variables and commands. See [Development](../operations/development.md) for running the workspaces and [Auth and deployment](../operations/auth-and-deployment.md) for environment and hosting requirements. Keep local, hosted development and future production configuration/data separate. Only public configuration is browser-visible; server and migration credentials remain distinct and private.
+
+## Development compatibility and production transition
+
+The application remains in development. Update all current callers, tests, types, paths and documentation with the intended implementation. Remove obsolete wrappers, aliases, forwarding files, fallback paths, retired routes and parallel legacy interfaces rather than supporting former implementations. Preserve required stored data/history; coordinated migration of existing development data is distinct from maintaining old public interfaces.
+
+Before proposing live production with real users, replace the development-only compatibility policy (including any corresponding agent instructions) with an explicit production compatibility and migration policy. At that point address installed/cached PWA versions, additive and coordinated migrations, supported release overlap, forward repair, backup/restore, rollback and verified operational readiness. These are future transition requirements, not permission to maintain obsolete interfaces now. Changes to live deployment, data and credentials require their own scope and authorization.
