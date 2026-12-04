@@ -127,3 +127,70 @@ test('reports broken references with title, angle-bracket destination and malfor
   assert.match(result.stderr, /README\.md:5:.*broken%ZZ\.md.*invalid URL escape/)
   assert.match(result.stderr, /README\.md:6:.*missing-nested\.md.*missing local target/)
 })
+
+test('preserves literal heading underscores while removing underscore emphasis', t => {
+  const result = checkFixture(t, {
+    'README.md': [
+      '[Identifier](#account_user_id)',
+      '[Code and emphasis](#foo_bar_baz-and-formatted-text)',
+      '[Bold identifier](#foo_bar_baz)',
+      '',
+      '## account_user_id',
+      '## `foo_bar_baz` and _formatted_ __text__',
+      '## __foo_bar_baz__',
+    ].join('\n'),
+  })
+
+  assert.equal(result.status, 0, result.stderr)
+})
+
+test('checks multiline link destinations at the opening line', t => {
+  const result = checkFixture(t, {
+    'README.md': [
+      '[Valid](',
+      '  docs/guide.md#setup)',
+      '[Missing](',
+      '  missing.md)',
+      '[Bad heading](',
+      '  docs/guide.md#absent)',
+    ].join('\n'),
+    'docs/guide.md': '# Setup',
+  })
+
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /README\.md:3:.*missing\.md.*missing local target/)
+  assert.match(result.stderr, /README\.md:5:.*#absent.*missing heading/)
+  assert.equal(result.stderr.trim().split(/\r?\n/).length, 2)
+})
+
+test('does not turn headings or list items followed by thematic breaks into Setext headings', t => {
+  const result = checkFixture(t, {
+    'README.md': [
+      '[Title](#title)',
+      '[False duplicate](#title-1)',
+      '[False unordered-list heading](#--listed)',
+      '[False ordered-list heading](#1-numbered)',
+      '[Actual Setext heading](#setext-title)',
+      '[False heading from ATX syntax](#-title)',
+      '',
+      '# Title',
+      '---',
+      '',
+      '- Listed',
+      '---',
+      '',
+      '1. Numbered',
+      '---',
+      '',
+      'Setext title',
+      '---',
+    ].join('\n'),
+  })
+
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /README\.md:2:.*#title-1.*missing heading/)
+  assert.match(result.stderr, /README\.md:3:.*#--listed.*missing heading/)
+  assert.match(result.stderr, /README\.md:4:.*#1-numbered.*missing heading/)
+  assert.match(result.stderr, /README\.md:6:.*#-title.*missing heading/)
+  assert.equal(result.stderr.trim().split(/\r?\n/).length, 4)
+})

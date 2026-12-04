@@ -37,7 +37,11 @@ function readMarkdown(source) {
   const anchors = new Set()
   for (const [index, line] of prose.entries()) {
     const atx = /^ {0,3}#{1,6}[ \t]+(.+?)\s*#*\s*$/.exec(line)?.[1]
-    const setext = /^ {0,3}(?:=+|-+)\s*$/.test(line) ? prose[index - 1]?.trim() : undefined
+    const previous = prose[index - 1]
+    // A Setext underline requires paragraph text, not an ATX heading or
+    // list item followed by a thematic break.
+    const followsBlock = /^ {0,3}(?:#{1,6}|[-+*]|\d+[.)])(?:[ \t]|$)/.test(previous ?? '')
+    const setext = /^ {0,3}(?:=+|-+)\s*$/.test(line) && !followsBlock ? previous?.trim() : undefined
     const heading = atx || setext
     if (!heading) continue
 
@@ -45,7 +49,8 @@ function readMarkdown(source) {
     // including those in inline code. Repeated headings use numeric suffixes.
     const slug = heading
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-      .replace(/(`+|\*\*?|__?)(.+?)\1/g, '$2')
+      .replace(/(`+)(.+?)\1|(\*\*?)(.+?)\3|(?<![\p{L}\p{M}\p{N}_])(__?)(?=\S)(.+?)(?<=\S)\5(?![\p{L}\p{M}\p{N}_])/gu,
+        (_match, _ticks, code, _stars, asterisk, _underscores, emphasis) => code ?? asterisk ?? emphasis)
       .toLowerCase()
       .replace(/[^\p{L}\p{M}\p{N}_\- ]/gu, '')
       .replace(/ /g, '-')
@@ -59,42 +64,46 @@ function readMarkdown(source) {
 
 for (const source of documents) markdown.set(source, readMarkdown(source))
 
-function destinations(line) {
+function destinations(prose) {
   // Repository Markdown uses inline links (including images). Also recognize
   // reference definitions and optional link titles/angle-bracket destinations.
-  // Literal Markdown in code spans is not a link.
-  const text = line.replace(/(`+)(.*?)\1/g, ' ')
-  const inline = /(?<!\\)\]\(\s*(?:<([^>]+)>|((?:\\.|[^()\s\\]|\([^()]*\))+))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g
-  const reference = /^ {0,3}\[[^\]]+\]:\s*(?:<([^>]+)>|(\S+))/.exec(text)
-  return [...text.matchAll(inline), ...(reference ? [reference] : [])]
-    .map(match => (match[1] ?? match[2]).replace(/\\([!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~])/g, '$1'))
+  // Preserve line positions and accept wrapped destinations, but not across
+  // a blank line. Literal Markdown in code spans is not a link.
+  const text = prose.join('\n').replace(/(`+)(.*?)\1/g, span => ' '.repeat(span.length))
+  const inline = /(?<!\\)\]\(\s*(?:<([^>\n]+)>|((?:\\.|[^()\s\\]|\([^()\s]*\))+))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g
+  const reference = /^ {0,3}\[[^\]\n]+\]:\s*(?:<([^>\n]+)>|(\S+))/gm
+  return [...text.matchAll(inline), ...text.matchAll(reference)]
+    .filter(match => !/\n[ \t]*\n/.test(match[0]))
+    .sort((a, b) => a.index - b.index)
+    .map(match => ({
+      line: text.slice(0, match.index).split('\n').length,
+      destination: (match[1] ?? match[2]).replace(/\\([!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~])/g, '$1'),
+    }))
 }
 
 for (const source of documents) {
   const { prose } = markdown.get(source)
-  for (const [index, line] of prose.entries()) {
-    for (const destination of destinations(line)) {
-      if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(destination)) continue
-      const location = `${source}:${index + 1}: ${destination}`
-      const [address, ...fragments] = destination.split('#')
-      let path, fragment
-      try {
-        path = decodeURIComponent(address.split('?')[0])
-        fragment = decodeURIComponent(fragments.join('#'))
-      } catch {
-        failures.push(`${location}: invalid URL escape`)
-        continue
-      }
+  for (const { line, destination } of destinations(prose)) {
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(destination)) continue
+    const location = `${source}:${line}: ${destination}`
+    const [address, ...fragments] = destination.split('#')
+    let path, fragment
+    try {
+      path = decodeURIComponent(address.split('?')[0])
+      fragment = decodeURIComponent(fragments.join('#'))
+    } catch {
+      failures.push(`${location}: invalid URL escape`)
+      continue
+    }
 
-      const target = path
-        ? posix.normalize(path.startsWith('/') ? path.slice(1) || '.' : posix.join(posix.dirname(source), path)).replace(/\/$/, '')
-        : source
-      if ((!tracked.has(target) && !directories.has(target)) || !existsSync(join(root, target))) {
-        failures.push(`${location}: missing local target ${target}`)
-      } else if (fragment && markdown.has(target) && !/^L\d+(?:-L\d+)?$/.test(fragment) &&
-        !markdown.get(target).anchors.has(fragment)) {
-        failures.push(`${location}: missing heading in ${target}`)
-      }
+    const target = path
+      ? posix.normalize(path.startsWith('/') ? path.slice(1) || '.' : posix.join(posix.dirname(source), path)).replace(/\/$/, '')
+      : source
+    if ((!tracked.has(target) && !directories.has(target)) || !existsSync(join(root, target))) {
+      failures.push(`${location}: missing local target ${target}`)
+    } else if (fragment && markdown.has(target) && !/^L\d+(?:-L\d+)?$/.test(fragment) &&
+      !markdown.get(target).anchors.has(fragment)) {
+      failures.push(`${location}: missing heading in ${target}`)
     }
   }
 }
