@@ -6,6 +6,8 @@ Read this for visual presentation, navigation/control semantics, responsive layo
 
 The Crowded Table — Games • People • Belonging. Warm, cozy, human, welcoming and slightly editorial: a beautiful community club, not corporate SaaS, neon/esports or childish styling. Use warm cream, forest green, sage, muted peach/rust/terracotta, natural wood, botanical illustrations, original board-game artwork and initials, rounded cards, serif titles, readable sans-serif copy and generous whitespace. Preserve brand lettering, quotes, illustrations, chart/map geometry and other decorative typography/paint independently of content and feedback roles. A decorative variant palette remains undecided.
 
+The original prototype visual references remain useful for brand and layout inspiration: [Official events](../visuals/events-view-infographic.png), [Meet & Play](../visuals/meet-and-play-view-infographic.png), [Championship](../visuals/championship-view-infographic.png), [Community](../visuals/community-view-infographic.png), and [Profile](../visuals/profile-view-infographic.png). Their navigation, pricing, admissions, profile fields, venue/sample data and feature proposals predate later requirements. Treat them as illustrative artwork, not approved current product rules or pixel-exact specifications. Current product and design references take precedence.
+
 ## Typography and rhythm
 
 These are approved application-wide roles. The token definitions own the exact CSS values; use size, leading and color together unless a documented intentional exception applies.
