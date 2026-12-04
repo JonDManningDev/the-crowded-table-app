@@ -28,11 +28,15 @@ Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true
 beforeEach(() => { window.history.replaceState(null, '', '/'); vi.spyOn(window, 'scrollTo').mockImplementation(() => {}) })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
+async function waitForPage(page: Page) {
+  await waitFor(() => expect(document.title).toBe(`${navigation.find(item => item.id === page)?.label} · The Crowded Table`))
+  await waitForContent()
+}
+
 async function navigate(page: Page) {
   window.history.replaceState(null, '', pagePaths[page])
   await act(async () => { fireEvent(window, new PopStateEvent('popstate')) })
-  await waitFor(() => expect(document.title).toBe(`${navigation.find(item => item.id === page)?.label} · The Crowded Table`))
-  await waitForContent()
+  await waitForPage(page)
 }
 
 it('lands on the personal home without presenting the community preview as personal activity', async () => {
@@ -711,13 +715,16 @@ it('closes membership and notification dialogs on route and Back/Forward transit
   fireEvent.click(screen.getByRole('button', { name: 'Manage membership' }))
   expect(screen.getByRole('dialog', { name: 'A little more belonging, every month' })).toBeTruthy()
   await act(async () => { window.history.pushState(null, '', pagePaths['community-home']); fireEvent(window, new PopStateEvent('popstate')) })
-  await waitForContent(); expect(screen.queryByRole('dialog')).toBeNull()
+  await waitForPage('community-home')
+  expect(screen.queryByRole('dialog')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Open community notifications' }))
   await act(async () => { window.history.back() })
-  await waitFor(() => expect(window.location.pathname).toBe(pagePaths.profile)); await waitForContent()
+  await waitFor(() => expect(window.location.pathname).toBe(pagePaths.profile))
+  await waitForPage('profile')
   expect(screen.queryByRole('dialog')).toBeNull()
   await act(async () => { window.history.forward() })
-  await waitFor(() => expect(window.location.pathname).toBe(pagePaths['community-home'])); await waitForContent()
+  await waitFor(() => expect(window.location.pathname).toBe(pagePaths['community-home']))
+  await waitForPage('community-home')
   fireEvent.click(screen.getByRole('button', { name: 'Open community notifications' }))
   expect(screen.getByText('Welcome to your table. October is looking lovely.')).toBeTruthy()
 })
