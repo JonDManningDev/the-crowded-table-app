@@ -18,7 +18,7 @@ Shared application-wide domain language. Feature requirements and entitlements l
 
 **Non-member**: A viewer outside a community's good-standing audience, including a signed-out visitor, a person without a community account, or a person with pending or inactive standing. A non-member may still have a community account and separately authorized access to their own records.
 
-**Community-public**: The good-standing community audience. This does not mean accessible to non-members or to the anonymous web.
+**Community-public**: The good-standing audience of an active community, subject to the particular action and lifecycle restrictions. This does not mean accessible to non-members or to the anonymous web.
 
 **Global profile**: The user's optional general introduction, independent of a community.
 
@@ -50,7 +50,7 @@ Shared application-wide domain language. Feature requirements and entitlements l
 
 **Unofficial activity**: An event or table hosted by a community member without official community sponsorship.
 
-**Open activity**: An activity whose admission rules permit authenticated non-members to participate, independent of official sponsorship or anonymous visibility. _Avoid_: Public activity when referring to non-member admission.
+**Open activity**: An activity whose admission rules permit eligible authenticated non-members to participate, subject to resource-specific admission and other applicable gates, independent of official sponsorship or anonymous visibility. _Avoid_: Public activity when referring to non-member admission.
 
 **Private activity**: A gathering whose audience/admission depends on an authorized resource relationship rather than general community membership.
 

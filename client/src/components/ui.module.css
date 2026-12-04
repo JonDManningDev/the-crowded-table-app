@@ -111,7 +111,7 @@
 }
 
 /* Modal shell geometry/paint exceptions stay local; see the batch-ten mapping
-   in docs/14-design-tokens.md. Foreground/divider retain legacy palette use. */
+   in docs/design/design-tokens.md. Foreground/divider retain legacy palette use. */
 .dialog {
   border: 1px solid #e4e7d9;
   border-radius: 12px;

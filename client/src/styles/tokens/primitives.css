@@ -1,4 +1,4 @@
-/* Raw foundations only. See docs/14-design-tokens.md for admission rules.
+/* Raw foundations only. See docs/design/design-tokens.md for admission rules.
    All six spacing steps are approved; role-specific measurements stay semantic. */
 :root {
   --ct-ref-space-4: 4px;
